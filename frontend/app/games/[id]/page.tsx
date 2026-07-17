@@ -7,8 +7,8 @@ import { useCallback, useEffect, useState } from "react";
 import AnalysisResults from "@/components/AnalysisResults";
 import ErrorState from "@/components/ErrorState";
 import LoadingState from "@/components/LoadingState";
+import { useAuth } from "@/components/AuthProvider";
 import { getStoredGame } from "@/lib/api";
-import { getUserId } from "@/lib/userId";
 import type { AnalysisResponse, PlayerColor } from "@/types/analysis";
 
 type ViewState = "loading" | "success" | "error";
@@ -16,6 +16,7 @@ type ViewState = "loading" | "success" | "error";
 export default function StoredGamePage() {
   const params = useParams();
   const gameId = Number(params.id);
+  const { user } = useAuth();
 
   const [view, setView] = useState<ViewState>("loading");
   const [result, setResult] = useState<AnalysisResponse | null>(null);
@@ -24,6 +25,12 @@ export default function StoredGamePage() {
   const [errorMessage, setErrorMessage] = useState("");
 
   const loadGame = useCallback(async () => {
+    if (!user?.id) {
+      setErrorMessage("Sign in to load this game.");
+      setView("error");
+      return;
+    }
+
     if (!Number.isFinite(gameId) || gameId <= 0) {
       setErrorMessage("Invalid game ID.");
       setView("error");
@@ -34,7 +41,7 @@ export default function StoredGamePage() {
     setErrorMessage("");
 
     try {
-      const data = await getStoredGame(gameId, getUserId());
+      const data = await getStoredGame(gameId);
       setResult({
         summary: data.summary,
         issues: data.issues,
@@ -49,7 +56,7 @@ export default function StoredGamePage() {
       );
       setView("error");
     }
-  }, [gameId]);
+  }, [gameId, user?.id]);
 
   useEffect(() => {
     loadGame();
@@ -65,7 +72,7 @@ export default function StoredGamePage() {
           href="/profile"
           className="text-slate-400 transition hover:text-emerald-400"
         >
-          Player profile
+          Player profile →
         </Link>
       </nav>
 

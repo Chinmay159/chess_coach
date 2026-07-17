@@ -5,10 +5,10 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from fastapi import APIRouter, HTTPException, Query, Response
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
+from app.api.auth import get_current_user_id
 from app.db.repository import (
     delete_game_for_user,
     get_game_for_user,
@@ -25,6 +25,10 @@ router = APIRouter(prefix="/games", tags=["games"])
 
 RECENT_GAMES_LIMIT = 5
 LICHESS_IMPORT_URL = "https://lichess.org/api/import"
+
+
+class LichessImportResponse(BaseModel):
+    url: str
 
 
 def _import_pgn_to_lichess(pgn_text: str) -> str:
@@ -67,10 +71,10 @@ def _import_pgn_to_lichess(pgn_text: str) -> str:
 
 @router.get("", response_model=StoredGamesListResponse)
 async def list_recent_games(
-    user_id: str = Query(..., min_length=1),
+    user_id: str = Depends(get_current_user_id),
 ) -> StoredGamesListResponse:
     """Return up to 5 most recent stored games for a user (newest first)."""
-    uid = user_id.strip()
+    uid = user_id
     stored = list_recent_games_for_user(uid, limit=RECENT_GAMES_LIMIT)
     items = [
         StoredGameListItem(
@@ -91,10 +95,10 @@ async def list_recent_games(
 @router.get("/{game_id}", response_model=StoredGameDetailResponse)
 async def get_stored_game(
     game_id: int,
-    user_id: str = Query(..., min_length=1),
+    user_id: str = Depends(get_current_user_id),
 ) -> StoredGameDetailResponse:
     """Return saved analysis for one game (same data as a live /analyze response)."""
-    game = get_game_for_user(game_id, user_id.strip())
+    game = get_game_for_user(game_id, user_id)
     if game is None:
         raise HTTPException(status_code=404, detail="Game not found for this user.")
 
@@ -107,28 +111,27 @@ async def get_stored_game(
     )
 
 
-@router.get("/{game_id}/lichess")
-@router.post("/{game_id}/lichess")
+@router.post("/{game_id}/lichess", response_model=LichessImportResponse)
 async def import_game_to_lichess(
     game_id: int,
-    user_id: str = Query(..., min_length=1),
-) -> RedirectResponse:
+    user_id: str = Depends(get_current_user_id),
+) -> LichessImportResponse:
     """Import a stored PGN into Lichess and return the resulting game URL."""
-    game = get_game_for_user(game_id, user_id.strip())
+    game = get_game_for_user(game_id, user_id)
     if game is None:
         raise HTTPException(status_code=404, detail="Game not found for this user.")
 
     final_url = await asyncio.to_thread(_import_pgn_to_lichess, game.pgn_text)
-    return RedirectResponse(url=final_url, status_code=303)
+    return LichessImportResponse(url=final_url)
 
 
 @router.delete("/{game_id}", status_code=204)
 async def delete_stored_game(
     game_id: int,
-    user_id: str = Query(..., min_length=1),
+    user_id: str = Depends(get_current_user_id),
 ) -> Response:
     """Remove a stored game from the user's archive."""
-    deleted = delete_game_for_user(game_id, user_id.strip())
+    deleted = delete_game_for_user(game_id, user_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Game not found for this user.")
     return Response(status_code=204)

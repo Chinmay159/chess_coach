@@ -5,10 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
   deleteStoredGame,
-  lichessImportUrl,
+  importStoredGameToLichess,
   listRecentGames,
 } from "@/lib/api";
-import { getUserId } from "@/lib/userId";
+import { useAuth } from "@/components/AuthProvider";
 import type { StoredGameListItem } from "@/types/games";
 
 interface StoredGamesListProps {
@@ -30,16 +30,23 @@ function formatDate(iso: string): string {
 }
 
 export default function StoredGamesList({ refreshKey = 0, disabled }: StoredGamesListProps) {
+  const { user } = useAuth();
   const [games, setGames] = useState<StoredGameListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const loadGames = useCallback(async () => {
+    if (!user?.id) {
+      setGames([]);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
-      const data = await listRecentGames(getUserId());
+      const data = await listRecentGames();
       setGames(data.games);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load saved games.");
@@ -47,7 +54,7 @@ export default function StoredGamesList({ refreshKey = 0, disabled }: StoredGame
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     loadGames();
@@ -61,7 +68,10 @@ export default function StoredGamesList({ refreshKey = 0, disabled }: StoredGame
     }
     setDeletingId(gameId);
     try {
-      await deleteStoredGame(gameId, getUserId());
+      if (!user?.id) {
+        throw new Error("Sign in to delete saved games.");
+      }
+      await deleteStoredGame(gameId);
       setGames((prev) => prev.filter((g) => g.id !== gameId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Delete failed.");
@@ -78,7 +88,11 @@ export default function StoredGamesList({ refreshKey = 0, disabled }: StoredGame
     event.preventDefault();
     event.stopPropagation();
     try {
-      window.open(lichessImportUrl(gameId, getUserId()), "_blank", "noopener,noreferrer");
+      if (!user?.id) {
+        throw new Error("Sign in to open saved games.");
+      }
+      const url = await importStoredGameToLichess(gameId);
+      window.open(url, "_blank", "noopener,noreferrer");
     } catch (err) {
       setError(err instanceof Error ? err.message : `Could not open ${label} on Lichess.`);
     }
@@ -98,7 +112,7 @@ export default function StoredGamesList({ refreshKey = 0, disabled }: StoredGame
         </button>
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        Up to 5 most recent games saved under your Player ID. Open to review mistakes or
+        Up to 5 most recent games saved to your account. Open to review mistakes or
         delete if you uploaded the wrong PGN.
       </p>
 
@@ -110,7 +124,7 @@ export default function StoredGamesList({ refreshKey = 0, disabled }: StoredGame
       )}
       {!loading && !error && games.length === 0 && (
         <p className="mt-4 text-sm text-slate-500">
-          No saved games yet. Analyze a PGN with your Player ID set to save it here.
+          No saved games yet. Analyze a PGN while signed in to save it here.
         </p>
       )}
 

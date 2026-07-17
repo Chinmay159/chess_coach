@@ -228,7 +228,7 @@ def _derive_strengths_weaknesses(
     if blunder_rate < 0.02:
         strengths.append("Blunders are relatively rare across your stored games.")
     elif blunder_rate >= 0.04:
-        weaknesses.append("Blunder rate is high — one severe error every ~25 moves on average.")
+        weaknesses.append("Blunder rate is high! Review tactics and calculation under time pressure.")
 
     if mistake_rate < 0.04:
         strengths.append("You avoid large mistakes more consistently than typical club-level patterns.")

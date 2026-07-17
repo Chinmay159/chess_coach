@@ -8,9 +8,7 @@ import ErrorState from "@/components/ErrorState";
 import LoadingState from "@/components/LoadingState";
 import StoredGamesList from "@/components/StoredGamesList";
 import UploadForm from "@/components/UploadForm";
-import UserIdField from "@/components/UserIdField";
 import { analyzePgnFile } from "@/lib/api";
-import { getUserId } from "@/lib/userId";
 import type { AnalysisResponse, PlayerColor } from "@/types/analysis";
 
 type ViewState = "idle" | "loading" | "success" | "error";
@@ -29,7 +27,7 @@ export default function HomePage() {
     setResult(null);
 
     try {
-      const data = await analyzePgnFile(file, color, getUserId());
+      const data = await analyzePgnFile(file, color);
       setResult(data);
       setView("success");
       setGamesRefreshKey((k) => k + 1);
@@ -48,12 +46,12 @@ export default function HomePage() {
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 sm:px-6">
-      <nav className="mb-8 flex justify-end gap-4 text-sm">
+      <nav className="mb-8 flex items-center justify-between text-sm">
         <Link
           href="/behavior"
           className="text-slate-400 transition hover:text-emerald-400"
         >
-          Play style
+          ← Play style
         </Link>
         <Link
           href="/profile"
@@ -77,10 +75,6 @@ export default function HomePage() {
       </header>
 
       <div className="space-y-4">
-        <UserIdField
-          disabled={view === "loading"}
-          onUserIdChange={() => setGamesRefreshKey((k) => k + 1)}
-        />
         <StoredGamesList
           refreshKey={gamesRefreshKey}
           disabled={view === "loading"}

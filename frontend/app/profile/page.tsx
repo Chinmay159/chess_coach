@@ -6,26 +6,30 @@ import { useCallback, useState } from "react";
 import ErrorState from "@/components/ErrorState";
 import LoadingState from "@/components/LoadingState";
 import ProfileDashboard from "@/components/ProfileDashboard";
-import UserIdField from "@/components/UserIdField";
+import { useAuth } from "@/components/AuthProvider";
 import { generatePlayerProfile } from "@/lib/api";
-import { getUserId, setUserId } from "@/lib/userId";
 import type { PlayerProfile } from "@/types/profile";
 
 type ViewState = "idle" | "loading" | "success" | "error";
 
 export default function ProfilePage() {
+  const { user } = useAuth();
   const [view, setView] = useState<ViewState>("idle");
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const handleGenerate = useCallback(async () => {
-    const id = getUserId().trim() || "demo-user";
-    setUserId(id);
+    const id = user?.id;
+    if (!id) {
+      setErrorMessage("Sign in to generate your profile.");
+      setView("error");
+      return;
+    }
     setView("loading");
     setErrorMessage("");
     setProfile(null);
 
     try {
-      const data = await generatePlayerProfile(id);
+      const data = await generatePlayerProfile();
       setProfile(data);
       setView("success");
     } catch (error) {
@@ -34,7 +38,7 @@ export default function ProfilePage() {
       setErrorMessage(message);
       setView("error");
     }
-  }, []);
+  }, [user?.id]);
 
   const handleRetry = useCallback(() => {
     setView("idle");
@@ -51,7 +55,7 @@ export default function ProfilePage() {
           href="/behavior"
           className="text-slate-400 transition hover:text-emerald-400"
         >
-          Play style
+          Play style →
         </Link>
       </nav>
 
@@ -69,8 +73,6 @@ export default function ProfilePage() {
       </header>
 
       <div className="space-y-6">
-        <UserIdField disabled={view === "loading"} />
-
         <div className="flex justify-center">
           <button
             type="button"
@@ -91,8 +93,8 @@ export default function ProfilePage() {
         {view === "success" && profile && <ProfileDashboard profile={profile} />}
         {view === "idle" && (
           <p className="rounded-xl border border-slate-700/60 bg-slate-900/40 px-6 py-8 text-center text-sm text-slate-400">
-            Analyze games on the home page with your Player ID, then generate
-            your profile here.
+            Analyze games on the home page while signed in, then generate your
+            profile here.
           </p>
         )}
       </div>

@@ -6,27 +6,31 @@ import { useCallback, useState } from "react";
 import BehaviorDashboard from "@/components/BehaviorDashboard";
 import ErrorState from "@/components/ErrorState";
 import LoadingState from "@/components/LoadingState";
-import UserIdField from "@/components/UserIdField";
+import { useAuth } from "@/components/AuthProvider";
 import { analyzeBehavior } from "@/lib/api";
-import { getUserId, setUserId } from "@/lib/userId";
 import type { BehaviorModel } from "@/types/behavior";
 
 type ViewState = "idle" | "loading" | "success" | "error";
 
 export default function BehaviorPage() {
+  const { user } = useAuth();
   const [view, setView] = useState<ViewState>("idle");
   const [model, setModel] = useState<BehaviorModel | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
 
   const handleAnalyze = useCallback(async () => {
-    const id = getUserId().trim() || "demo-user";
-    setUserId(id);
+    const id = user?.id;
+    if (!id) {
+      setErrorMessage("Sign in to analyze your play style.");
+      setView("error");
+      return;
+    }
     setView("loading");
     setErrorMessage("");
     setModel(null);
 
     try {
-      const data = await analyzeBehavior(id);
+      const data = await analyzeBehavior();
       setModel(data);
       setView("success");
     } catch (error) {
@@ -35,7 +39,7 @@ export default function BehaviorPage() {
       setErrorMessage(message);
       setView("error");
     }
-  }, []);
+  }, [user?.id]);
 
   const handleRetry = useCallback(() => {
     setView("idle");
@@ -52,7 +56,7 @@ export default function BehaviorPage() {
           href="/profile"
           className="text-slate-400 transition hover:text-emerald-400"
         >
-          Player profile
+          Player profile →
         </Link>
       </nav>
 
@@ -70,8 +74,6 @@ export default function BehaviorPage() {
       </header>
 
       <div className="space-y-6">
-        <UserIdField disabled={view === "loading"} />
-
         <div className="flex justify-center">
           <button
             type="button"
@@ -92,8 +94,8 @@ export default function BehaviorPage() {
         {view === "success" && model && <BehaviorDashboard model={model} />}
         {view === "idle" && (
           <p className="rounded-xl border border-slate-700/60 bg-slate-900/40 px-6 py-8 text-center text-sm text-slate-400">
-            Save games with your Player ID on the home page, then analyze your
-            behavioral patterns here.
+            Save games while signed in on the home page, then analyze your behavioral
+            patterns here.
           </p>
         )}
       </div>

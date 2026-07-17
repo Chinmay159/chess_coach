@@ -2,10 +2,10 @@ import asyncio
 from functools import partial
 
 import chess.engine
-from typing import Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
+from app.api.auth import get_current_user_id
 from app.db.repository import save_game
 from app.models.schemas import AnalysisResponse, PlayerColor
 from app.services.stockfish_analyzer import analyze_pgn_file
@@ -17,7 +17,7 @@ router = APIRouter()
 async def analyze_pgn(
     file: UploadFile = File(...),
     player_color: PlayerColor = Form(...),
-    user_id: Optional[str] = Form(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> AnalysisResponse:
     """
     Accept a PGN upload, run Stockfish on every move, return classified issues.
@@ -56,12 +56,11 @@ async def analyze_pgn(
 
     response = AnalysisResponse(summary=summary, issues=issues, coaching_notes=None)
 
-    if user_id and user_id.strip():
-        save_game(
-            user_id=user_id.strip(),
-            pgn_text=content.decode("utf-8", errors="replace"),
-            player_color=player_color,
-            analysis=response,
-        )
+    save_game(
+        user_id=user_id,
+        pgn_text=content.decode("utf-8", errors="replace"),
+        player_color=player_color,
+        analysis=response,
+    )
 
     return response
