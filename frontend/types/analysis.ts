@@ -1,0 +1,36 @@
+/** Mirrors backend enums and response shapes — keep in sync with FastAPI models. */
+
+export type PlayerColor = "white" | "black";
+
+export type MistakeCategory = "inaccuracy" | "mistake" | "blunder";
+
+export interface MoveIssue {
+  move_number: number;
+  ply: number;
+  color: "white" | "black";
+  player_move: string;
+  best_move: string;
+  eval_before_cp: number;
+  eval_after_best_cp: number;
+  eval_after_played_cp: number;
+  centipawn_loss: number;
+  category: MistakeCategory;
+}
+
+export interface GameSummary {
+  white: string;
+  black: string;
+  event?: string | null;
+  result?: string | null;
+  total_moves: number;
+}
+
+export interface AnalysisResponse {
+  summary: GameSummary;
+  issues: MoveIssue[];
+  coaching_notes?: string | null;
+}
+
+export interface ApiErrorBody {
+  detail?: string | { msg: string }[];
+}

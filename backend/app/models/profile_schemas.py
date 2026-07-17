@@ -1,0 +1,35 @@
+from enum import Enum
+
+from pydantic import BaseModel, Field
+
+
+class GamePhase(str, Enum):
+    OPENING = "opening"
+    MIDDLEGAME = "middlegame"
+    ENDGAME = "endgame"
+
+
+class ProfileAnalyzeRequest(BaseModel):
+    user_id: str = Field(..., min_length=1, max_length=128)
+
+
+class DailyMetrics(BaseModel):
+    date: str
+    avg_inaccuracy: float
+    avg_blunder: float
+    avg_mistake: float
+    total_games: int
+
+
+class PlayerProfile(BaseModel):
+    total_games: int
+    avg_centipawn_loss: float
+    blunder_rate: float
+    mistake_rate: float
+    inaccuracy_rate: float
+    most_common_phase_of_loss: GamePhase
+    common_patterns: list[str]
+    strengths: list[str]
+    weaknesses: list[str]
+    error_trend: list[DailyMetrics] = Field(default_factory=list)
+
