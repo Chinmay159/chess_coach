@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   deleteStoredGame,
@@ -111,6 +111,11 @@ export default function StoredGamesList({
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [openingOnLichessId, setOpeningOnLichessId] = useState<number | null>(null);
   const [meta, setMeta] = useState<ViewCacheMeta | null>(null);
+  const gamesLengthRef = useRef(0);
+
+  useEffect(() => {
+    gamesLengthRef.current = games.length;
+  }, [games.length]);
 
   const loadGames = useCallback(async () => {
     if (!user?.id) {
@@ -157,7 +162,7 @@ export default function StoredGamesList({
       writeCachedView(cacheKey, { meta: nextMeta, data: data.games });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load saved games.");
-      if (!games.length) {
+      if (!gamesLengthRef.current) {
         setGames([]);
       }
     } finally {

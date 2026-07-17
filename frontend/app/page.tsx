@@ -45,43 +45,46 @@ export default function HomePage() {
   }, []);
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:px-6">
-      <nav className="mb-8 flex items-center justify-between text-sm">
-        <Link
-          href="/behavior"
-          className="font-medium text-stone-600 transition hover:text-emerald-800"
-        >
-          ← Play style
-        </Link>
-        <Link
-          href="/profile"
-          className="font-medium text-stone-600 transition hover:text-emerald-800"
-        >
-          Player profile →
-        </Link>
-      </nav>
+    <main className="page-shell">
+      <section className="premium-panel relative mb-8 overflow-hidden rounded-2xl p-6 sm:p-8 lg:p-10">
+        <div className="relative z-10 max-w-2xl">
+          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
+            Analyze
+          </p>
+          <h1 className="font-display mt-3 text-4xl font-bold text-[var(--primary)] sm:text-5xl">
+            Learn from your games
+          </h1>
+          <p className="mt-4 max-w-xl text-base leading-7 text-[var(--on-surface-variant)]">
+            Upload a PGN file to see inaccuracies, mistakes, and blunders with the
+            engine&apos;s best moves in plain terms.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link
+              href="/games"
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--secondary-container)] px-4 py-2 text-sm font-bold text-[var(--primary)] transition hover:bg-[#bac9d3]"
+            >
+              <span className="material-symbols-outlined text-xl">sports_esports</span>
+              My Games
+            </Link>
+            <Link
+              href="/behavior"
+              className="inline-flex items-center gap-2 rounded-lg border border-[var(--outline-variant)] bg-white px-4 py-2 text-sm font-bold text-[var(--on-surface-variant)] transition hover:text-[var(--primary)]"
+            >
+              <span className="material-symbols-outlined text-xl">psychology</span>
+              Play Style
+            </Link>
+          </div>
+        </div>
+      </section>
 
-      <header className="mb-10 text-center">
-        <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
-          Chess Coach
-        </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-stone-950 sm:text-4xl">
-          Learn from your games
-        </h1>
-        <p className="mx-auto mt-3 max-w-lg text-stone-600">
-          Upload a PGN file to see inaccuracies, mistakes, and blunders — with the
-          engine&apos;s best moves in plain terms.
-        </p>
-      </header>
-
-      <div className="space-y-4">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
+        <UploadForm onAnalyze={handleAnalyze} disabled={view === "loading"} />
         <StoredGamesList
           refreshKey={gamesRefreshKey}
           disabled={view === "loading"}
           allGamesHref="/games"
           allGamesLabel="See all games"
         />
-        <UploadForm onAnalyze={handleAnalyze} disabled={view === "loading"} />
       </div>
 
       <div className="mt-8">

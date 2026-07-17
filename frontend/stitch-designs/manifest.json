@@ -1,0 +1,74 @@
+[
+  {
+    "id": "3d513660e9bd45f19660dc97b9f7cfec",
+    "name": "projects/6429288855397284494/screens/3d513660e9bd45f19660dc97b9f7cfec",
+    "title": "Analyze - SecondMove",
+    "width": "2560",
+    "height": "2668",
+    "htmlFile": "frontend/stitch-designs/01-analyze-secondmove.html",
+    "screenshotUrl": "https://lh3.googleusercontent.com/aida/AP1WRLv9sZXv3sxGAwKjTBU3gAM3op3-DM7axPyEjh-kaovPTA2otGdiT57Z8cycIyBHuVnpU92LFpJyDOMm3U5CwP-G3rRTUzVCMW3Cj200_T2geUPtFD2TQJQCg2zB2SPi6sybq6q0Y9CRTq1obI1uhWuaNHpbicwhugD5FBFloCpAKi6vwb_D-SrSWKpVn9XZc82rgBAnqgXHeCwrz7GCCfX5HA3deD7ZDVW74Vy0iHZFWITBavPivYVowiI"
+  },
+  {
+    "id": "3ed81ada81c94173ab58877c97511c2f",
+    "name": "projects/6429288855397284494/screens/3ed81ada81c94173ab58877c97511c2f",
+    "title": "Profile - SecondMove (Full Dark Mode)",
+    "width": "2560",
+    "height": "2716",
+    "htmlFile": "frontend/stitch-designs/02-profile-secondmove-full-dark-mode.html",
+    "screenshotUrl": "https://lh3.googleusercontent.com/aida/AP1WRLsCmbOrLuIbqt7metTdbC74kYA-srZZYSyq4sCx667DprXOeQrW3-A1-iQWCln9iMMddTiJK08gkM1XKdkZV6Mb1WZgwH-pYXJ7w2T4JlE-6TuGxsfpzbTo-Te4QmwqtUnflbFvJYGBAquOc7TDjXUPtqNQK7A-AWlFiCqQO-zsKnn3mX3dkfB0PGdWLW6lH08S3UBicqOWrJdzepj8oDfXJAPV34vvOdPIpmwN3qthOgrnzx1tqhJevRo"
+  },
+  {
+    "id": "6b7cf14c9eec4c38b3ef4c97af439ef5",
+    "name": "projects/6429288855397284494/screens/6b7cf14c9eec4c38b3ef4c97af439ef5",
+    "title": "Profile - SecondMove",
+    "width": "2560",
+    "height": "2716",
+    "htmlFile": "frontend/stitch-designs/03-profile-secondmove.html",
+    "screenshotUrl": "https://lh3.googleusercontent.com/aida/AP1WRLs4j6eWFs9oVXiYQcZipTgtWTtHRbfcHG4U-4lAvbl_3qACbUeSXpNmfFsJrVNLEGJVydBTtAls65zN2rP6F0xowghMXcrlHEpCnDJagbxJbEBg90P_yIOWbcx_orejr-Xf5vjFhS6rrdiruUYdLn78MRN8T8X6mDyhIUVMBpkwb_MKu9kJEZoRD1v8il_6RSmoFV6anKP6CJIjJoI8Qk_crcAj_-wpSpcAYyq1VTTQorEUaeeQUoN4wiM"
+  },
+  {
+    "id": "a842bca4f96d47a28b10024cc67cb244",
+    "name": "projects/6429288855397284494/screens/a842bca4f96d47a28b10024cc67cb244",
+    "title": "Analyze - SecondMove (Dark Support)",
+    "width": "2560",
+    "height": "2668",
+    "htmlFile": "frontend/stitch-designs/04-analyze-secondmove-dark-support.html",
+    "screenshotUrl": "https://lh3.googleusercontent.com/aida/AP1WRLsbUgnTeewGSE3pV940Q_xbyLPadlPGt6XOllxpgLtVs2l3Zn7odDZz-2nfCblhkM5GPykkl2rfNwaA8V4oZtncwQ7xsTj1v5owDn_RXlDSvKq30iRqoNrMh2fbNUbnxt-itCBIM6J6xCgjOZRV1BjPLV6R27jXawmWPWuuAuQdkyqYipry2X2n5_1lTNsrL_WbrFPRuBrOOP9NmMrrHgDVARuNmXPInOHviaq1jFpj_g0Q88LvIo4lMg"
+  },
+  {
+    "id": "c6caa0afff404a91a294ce4a3b563b4f",
+    "name": "projects/6429288855397284494/screens/c6caa0afff404a91a294ce4a3b563b4f",
+    "title": "Play Style - SecondMove",
+    "width": "2560",
+    "height": "2048",
+    "htmlFile": "frontend/stitch-designs/05-play-style-secondmove.html",
+    "screenshotUrl": "https://lh3.googleusercontent.com/aida/AP1WRLugFYdNfCYudfu9MAKEJwQqwVuG6gfQsmPegPVje9O4Wzvczuo4PZcwlBVch1oUQ25txYqaMxT9nWrARoHzMmbvP7GR-ZYeyO-TYXtMjDSv0m7XMXKpoH3yEQw4-8u9eJ53sjvH_0fbOHiRh93f8UTyRlbUiZhQAces1h20f3rXZNj7N2LEQTzu6s2-bPcTChpS8gZf2RgkZui3cbteQz57E3LrhMpRqW8hy3XVAMSF0CH4aLUHPpBaSEM"
+  },
+  {
+    "id": "c97dfbf7c1ae4ccb8cf5c02d62b5802a",
+    "name": "projects/6429288855397284494/screens/c97dfbf7c1ae4ccb8cf5c02d62b5802a",
+    "title": "Play Style - SecondMove (Dark Support)",
+    "width": "2560",
+    "height": "2048",
+    "htmlFile": "frontend/stitch-designs/06-play-style-secondmove-dark-support.html",
+    "screenshotUrl": "https://lh3.googleusercontent.com/aida/AP1WRLthlxWRS9nFfSrlfrcAp04fzWIOBR7DltQdS8LCL96U7EFxWqAYhWOLSV-zH-xW90BMSJRCBugpGaGlWEiNWRmKC7pHZOftTBfY5B2R8pvJeE3zLaJ-A58w_tnpXnaYMzoWZhhWAjuCVFjGb9J8ASfQonwsAJxTflucJOUY8zJSXU8lSxxKD82BCR6R2K0aebwG60qXn2m1mcluDVCt7pYCgrbiXGiJuxkGTuNGLmCmlt8BXXz5EDYjn2I"
+  },
+  {
+    "id": "ea19bf297b4749b788eb31b1b7558676",
+    "name": "projects/6429288855397284494/screens/ea19bf297b4749b788eb31b1b7558676",
+    "title": "My Games - SecondMove",
+    "width": "2560",
+    "height": "2048",
+    "htmlFile": "frontend/stitch-designs/07-my-games-secondmove.html",
+    "screenshotUrl": "https://lh3.googleusercontent.com/aida/AP1WRLs24B5-leXPgr_sI8WKcWAqKyJ9uUJl0qxMH31x5i6Y3lBtQ4nz7sGcmlT94JMdUFpLxA05qRYzYUjZaXaF8-Abgn8OGIOdkFJ9p7QpF2ofPX3VDJyeImAW7wFMvx2eYvUuId1NtKkb69mBnGL_bC128UQefNVz3DbVv-DjGWVNnvY4s7x8nFd20UGmlFt7k7KtpmCVZjoi0tF6dhR82iXgjxQt35wBieKmkbYFPQm6SSYt9XqytZxDw5g"
+  },
+  {
+    "id": "f4dbefcd6462483ebbe469df28606254",
+    "name": "projects/6429288855397284494/screens/f4dbefcd6462483ebbe469df28606254",
+    "title": "My Games - SecondMove (Dark Support)",
+    "width": "2560",
+    "height": "2048",
+    "htmlFile": "frontend/stitch-designs/08-my-games-secondmove-dark-support.html",
+    "screenshotUrl": "https://lh3.googleusercontent.com/aida/AP1WRLuzmTEPTeqfM46cd9wV-dvKB0nYTqR7egKYFh1QMUYlpsT0VedpwjvyV7CXim1Cdwi83aMoq5KYQbcg0_JA5J-ZYSHeNj5uRexYci6Yvy3gMkctto2_QJcok0flJonVFIoWVQjjg0uRULo0vaWYZpLVsD_Xs87MAkGRJdqnL8q_Lux5Fi7D16ogkSHALfrWX-AXwnmnLM1nU7OVhRUfFV2uXKr7aZizgmeFFu7P3krY84azkXmt9xm_tA"
+  }
+]

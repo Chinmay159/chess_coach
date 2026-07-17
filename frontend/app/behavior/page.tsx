@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import BehaviorDashboard from "@/components/BehaviorDashboard";
@@ -116,41 +115,30 @@ export default function BehaviorPage() {
   }, []);
 
   return (
-    <main className="mx-auto min-h-screen max-w-4xl px-4 py-10 sm:px-6">
-      <nav className="mb-8 flex items-center justify-between text-sm">
-        <Link href="/" className="font-medium text-stone-600 transition hover:text-emerald-800">
-          ← Analyze games
-        </Link>
-        <Link
-          href="/profile"
-          className="font-medium text-stone-600 transition hover:text-emerald-800"
-        >
-          Player profile →
-        </Link>
-      </nav>
-
-      <header className="mb-10 text-center">
-        <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
-          Chess Coach
+    <main className="page-shell">
+      <header className="mb-8">
+        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
+          Play Style
         </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-stone-950 sm:text-4xl">
+        <h1 className="font-display mt-2 text-4xl font-bold text-[var(--primary)]">
           Play style & behavior
         </h1>
-        <p className="mx-auto mt-3 max-w-lg text-stone-600">
-          Rule-based patterns that explain why mistakes happen — tactics, strategy,
+        <p className="mt-3 max-w-2xl text-[var(--on-surface-variant)]">
+          Rule-based patterns that explain why mistakes happen across tactics, strategy,
           and decision-making across your stored games.
         </p>
       </header>
 
       {view !== "success" && (
-        <div className="space-y-6">
-          <div className="flex justify-center">
+        <div className="premium-panel rounded-2xl p-6">
+          <div className="flex">
             <button
               type="button"
               onClick={handleAnalyze}
               disabled={view === "loading"}
-              className="rounded-lg bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-6 py-3 text-sm font-bold text-white shadow-md shadow-emerald-900/15 transition hover:bg-[var(--primary-container)] disabled:cursor-not-allowed disabled:opacity-40"
             >
+              <span className="material-symbols-outlined text-xl">psychology</span>
               Analyze My Play Style
             </button>
           </div>
@@ -164,7 +152,7 @@ export default function BehaviorPage() {
         )}
         {view === "success" && model && <BehaviorDashboard model={model} />}
         {view === "idle" && metaReady && (
-          <p className="rounded-2xl border border-emerald-800/15 bg-white/80 px-6 py-8 text-center text-sm text-stone-600 shadow-sm">
+          <p className="premium-panel rounded-2xl px-6 py-8 text-sm text-[var(--on-surface-variant)]">
             {cacheMeta
               ? "Your play style will stay here until another game is added."
               : "Save games while signed in on the home page, then analyze your behavioral patterns here."}

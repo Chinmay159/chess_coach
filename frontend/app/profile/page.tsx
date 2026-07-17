@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import ErrorState from "@/components/ErrorState";
@@ -117,41 +116,30 @@ export default function ProfilePage() {
   }, []);
 
   return (
-    <main className="mx-auto min-h-screen max-w-4xl px-4 py-10 sm:px-6">
-      <nav className="mb-8 flex items-center justify-between text-sm">
-        <Link href="/" className="font-medium text-stone-600 transition hover:text-emerald-800">
-          ← Analyze games
-        </Link>
-        <Link
-          href="/behavior"
-          className="font-medium text-stone-600 transition hover:text-emerald-800"
-        >
-          Play style →
-        </Link>
-      </nav>
-
-      <header className="mb-10 text-center">
-        <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
-          Chess Coach
+    <main className="page-shell">
+      <header className="mb-8">
+        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
+          Profile
         </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-stone-950 sm:text-4xl">
+        <h1 className="font-display mt-2 text-4xl font-bold text-[var(--primary)]">
           Your player profile
         </h1>
-        <p className="mx-auto mt-3 max-w-lg text-stone-600">
+        <p className="mt-3 max-w-2xl text-[var(--on-surface-variant)]">
           Aggregates every stored game into rates, patterns, strengths, and
-          weaknesses — a foundation for personalized coaching.
+          weaknesses, giving you a foundation for personalized coaching.
         </p>
       </header>
 
       {view !== "success" && (
-        <div className="space-y-6">
-          <div className="flex justify-center">
+        <div className="premium-panel rounded-2xl p-6">
+          <div className="flex">
             <button
               type="button"
               onClick={handleGenerate}
               disabled={view === "loading"}
-              className="rounded-lg bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-6 py-3 text-sm font-bold text-white shadow-md shadow-emerald-900/15 transition hover:bg-[var(--primary-container)] disabled:cursor-not-allowed disabled:opacity-40"
             >
+              <span className="material-symbols-outlined text-xl">person_search</span>
               Generate My Profile
             </button>
           </div>
@@ -170,7 +158,7 @@ export default function ProfilePage() {
           </div>
         )}
         {view === "idle" && metaReady && (
-          <p className="rounded-2xl border border-emerald-800/15 bg-white/80 px-6 py-8 text-center text-sm text-stone-600 shadow-sm">
+          <p className="premium-panel rounded-2xl px-6 py-8 text-sm text-[var(--on-surface-variant)]">
             {cacheMeta
               ? "Your profile will stay here until another game is added."
               : "Analyze games on the home page while signed in, then generate your profile here."}
