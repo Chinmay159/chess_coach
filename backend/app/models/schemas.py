@@ -19,6 +19,12 @@ class MistakeCategory(str, Enum):
     BLUNDER = "blunder"
 
 
+class MoveHighlightCategory(str, Enum):
+    """Positive move classifications shown separately from mistakes."""
+
+    SPECTACULAR = "spectacular"
+
+
 class MoveIssue(BaseModel):
     """One move that lost more evaluation than our thresholds allow."""
 
@@ -32,6 +38,23 @@ class MoveIssue(BaseModel):
     eval_after_played_cp: int = Field(..., description="Eval after played move (player perspective).")
     centipawn_loss: int = Field(..., description="How many centipawns the played move lost vs best.")
     category: MistakeCategory
+    missed_mate: bool = Field(default=False, description="Whether the move missed a forced mate.")
+    note: Optional[str] = Field(default=None, description="Plain-language explanation for special cases.")
+
+
+class MoveHighlight(BaseModel):
+    """One especially strong move worth calling out in the analysis."""
+
+    move_number: int = Field(..., description="Full move number (1 = first white move).")
+    ply: int = Field(..., description="Half-move index (1 = first white move).")
+    color: str = Field(..., description="'white' or 'black'.")
+    player_move: str = Field(..., description="SAN of the move played.")
+    best_move: str = Field(..., description="Engine's recommended move in SAN.")
+    eval_before_cp: int = Field(..., description="Centipawn eval before the move (player perspective).")
+    eval_after_played_cp: int = Field(..., description="Eval after played move (player perspective).")
+    centipawn_loss: int = Field(..., description="How close the move was to the engine's top choice.")
+    sacrifice_cp: int = Field(..., description="Material given up by the move, in centipawns.")
+    category: MoveHighlightCategory
 
 
 class GameSummary(BaseModel):
@@ -52,5 +75,6 @@ class AnalysisResponse(BaseModel):
 
     summary: GameSummary
     issues: list[MoveIssue]
+    highlights: list[MoveHighlight] = Field(default_factory=list)
     # Reserved for future natural-language coaching from an LLM.
     coaching_notes: Optional[str] = None

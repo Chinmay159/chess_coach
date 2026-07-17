@@ -71,6 +71,13 @@ def _top_issues(
                 "Misses forcing tactical chances (captures/checks) flagged by the engine.",
             )
         )
+    if tactical.missed_mate_opportunities >= 0.01:
+        ranked.append(
+            (
+                tactical.missed_mate_opportunities,
+                "Misses forced mate opportunities that can swing the game.",
+            )
+        )
     if tactical.fork_related_blunders >= 0.01:
         ranked.append(
             (
@@ -147,6 +154,7 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
             tactical_patterns=TacticalPatterns(
                 hanging_piece_frequency=0.0,
                 missed_tactical_opportunities=0.0,
+                missed_mate_opportunities=0.0,
                 fork_related_blunders=0.0,
             ),
             strategic_patterns=StrategicPatterns(
@@ -176,6 +184,7 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
     tactical = TacticalPatterns(
         hanging_piece_frequency=_rate(agg.hanging_piece_events, moves),
         missed_tactical_opportunities=_rate(agg.tactical_misses, moves),
+        missed_mate_opportunities=_rate(agg.missed_mates, moves),
         fork_related_blunders=_rate(agg.fork_related_blunders, moves),
     )
     strategic = StrategicPatterns(

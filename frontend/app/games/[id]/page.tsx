@@ -7,15 +7,16 @@ import { useCallback, useEffect, useState } from "react";
 import AnalysisResults from "@/components/AnalysisResults";
 import ErrorState from "@/components/ErrorState";
 import LoadingState from "@/components/LoadingState";
+import { useAuth } from "@/components/AuthProvider";
 import { getStoredGame } from "@/lib/api";
-import { getUserId } from "@/lib/userId";
 import type { AnalysisResponse, PlayerColor } from "@/types/analysis";
 
 type ViewState = "loading" | "success" | "error";
 
 export default function StoredGamePage() {
   const params = useParams();
-  const gameId = Number(params.id);
+  const gameId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const { user } = useAuth();
 
   const [view, setView] = useState<ViewState>("loading");
   const [result, setResult] = useState<AnalysisResponse | null>(null);
@@ -23,8 +24,41 @@ export default function StoredGamePage() {
   const [gameLabel, setGameLabel] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState("");
 
+  const resultTone = (() => {
+    if (!result || !playerColor) {
+      return null;
+    }
+    const summaryResult = result.summary.result;
+    if (!summaryResult || summaryResult === "*") {
+      return { label: "Pending", className: "border-stone-200 bg-stone-100 text-stone-600" };
+    }
+    const whiteWin = summaryResult === "1-0";
+    const blackWin = summaryResult === "0-1";
+    const draw = summaryResult === "1/2-1/2";
+    const win =
+      (playerColor === "white" && whiteWin) || (playerColor === "black" && blackWin);
+    const loss =
+      (playerColor === "white" && blackWin) || (playerColor === "black" && whiteWin);
+    if (draw) {
+      return { label: "Draw", className: "border-stone-200 bg-stone-100 text-stone-600" };
+    }
+    if (win) {
+      return { label: "Win", className: "border-emerald-200 bg-emerald-100 text-emerald-800" };
+    }
+    if (loss) {
+      return { label: "Loss", className: "border-red-200 bg-red-100 text-red-800" };
+    }
+    return { label: summaryResult, className: "border-stone-200 bg-stone-100 text-stone-600" };
+  })();
+
   const loadGame = useCallback(async () => {
-    if (!Number.isFinite(gameId) || gameId <= 0) {
+    if (!user?.id) {
+      setErrorMessage("Sign in to load this game.");
+      setView("error");
+      return;
+    }
+
+    if (!gameId || typeof gameId !== "string") {
       setErrorMessage("Invalid game ID.");
       setView("error");
       return;
@@ -34,10 +68,11 @@ export default function StoredGamePage() {
     setErrorMessage("");
 
     try {
-      const data = await getStoredGame(gameId, getUserId());
+      const data = await getStoredGame(gameId);
       setResult({
         summary: data.summary,
         issues: data.issues,
+        highlights: data.highlights ?? [],
         coaching_notes: data.coaching_notes,
       });
       setPlayerColor(data.player_color);
@@ -49,36 +84,43 @@ export default function StoredGamePage() {
       );
       setView("error");
     }
-  }, [gameId]);
+  }, [gameId, user?.id]);
 
   useEffect(() => {
     loadGame();
   }, [loadGame]);
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 sm:px-6">
+    <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:px-6">
       <nav className="mb-8 flex items-center justify-between text-sm">
-        <Link href="/" className="text-slate-400 transition hover:text-emerald-400">
+        <Link href="/" className="font-medium text-stone-600 transition hover:text-emerald-800">
           ← Back to analyze
         </Link>
         <Link
           href="/profile"
-          className="text-slate-400 transition hover:text-emerald-400"
+          className="font-medium text-stone-600 transition hover:text-emerald-800"
         >
-          Player profile
+          Player profile →
         </Link>
       </nav>
 
       <header className="mb-8 text-center">
-        <p className="text-sm font-medium uppercase tracking-wider text-emerald-400">
+        <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
           Saved game
         </p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+        <h1 className="mt-2 text-2xl font-bold tracking-tight text-stone-950 sm:text-3xl">
           {view === "success" ? gameLabel : "Review your mistakes"}
         </h1>
-        <p className="mt-2 text-sm text-slate-400">
+        <p className="mt-2 text-sm text-stone-600">
           Analysis from your archive — same view as a fresh import.
         </p>
+        {resultTone && view === "success" && (
+          <span
+            className={`mt-4 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${resultTone.className}`}
+          >
+            {resultTone.label}
+          </span>
+        )}
       </header>
 
       <div className="mt-8">

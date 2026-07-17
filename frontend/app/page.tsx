@@ -8,9 +8,7 @@ import ErrorState from "@/components/ErrorState";
 import LoadingState from "@/components/LoadingState";
 import StoredGamesList from "@/components/StoredGamesList";
 import UploadForm from "@/components/UploadForm";
-import UserIdField from "@/components/UserIdField";
 import { analyzePgnFile } from "@/lib/api";
-import { getUserId } from "@/lib/userId";
 import type { AnalysisResponse, PlayerColor } from "@/types/analysis";
 
 type ViewState = "idle" | "loading" | "success" | "error";
@@ -29,7 +27,7 @@ export default function HomePage() {
     setResult(null);
 
     try {
-      const data = await analyzePgnFile(file, color, getUserId());
+      const data = await analyzePgnFile(file, color);
       setResult(data);
       setView("success");
       setGamesRefreshKey((k) => k + 1);
@@ -47,43 +45,41 @@ export default function HomePage() {
   }, []);
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 sm:px-6">
-      <nav className="mb-8 flex justify-end gap-4 text-sm">
+    <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:px-6">
+      <nav className="mb-8 flex items-center justify-between text-sm">
         <Link
           href="/behavior"
-          className="text-slate-400 transition hover:text-emerald-400"
+          className="font-medium text-stone-600 transition hover:text-emerald-800"
         >
-          Play style
+          ← Play style
         </Link>
         <Link
           href="/profile"
-          className="text-slate-400 transition hover:text-emerald-400"
+          className="font-medium text-stone-600 transition hover:text-emerald-800"
         >
           Player profile →
         </Link>
       </nav>
 
       <header className="mb-10 text-center">
-        <p className="text-sm font-medium uppercase tracking-wider text-emerald-400">
+        <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
           Chess Coach
         </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-stone-950 sm:text-4xl">
           Learn from your games
         </h1>
-        <p className="mx-auto mt-3 max-w-lg text-slate-400">
+        <p className="mx-auto mt-3 max-w-lg text-stone-600">
           Upload a PGN file to see inaccuracies, mistakes, and blunders — with the
           engine&apos;s best moves in plain terms.
         </p>
       </header>
 
       <div className="space-y-4">
-        <UserIdField
-          disabled={view === "loading"}
-          onUserIdChange={() => setGamesRefreshKey((k) => k + 1)}
-        />
         <StoredGamesList
           refreshKey={gamesRefreshKey}
           disabled={view === "loading"}
+          allGamesHref="/games"
+          allGamesLabel="See all games"
         />
         <UploadForm onAnalyze={handleAnalyze} disabled={view === "loading"} />
       </div>

@@ -2,6 +2,7 @@ import type { AnalysisResponse, PlayerColor } from "@/types/analysis";
 
 export interface StoredGameListItem {
   id: number;
+  public_id: string;
   player_color: PlayerColor;
   white: string;
   black: string;
@@ -16,7 +17,20 @@ export interface StoredGamesListResponse {
   games: StoredGameListItem[];
 }
 
+export interface StoredGamesAllResponse {
+  user_id: string;
+  games: StoredGameListItem[];
+}
+
+export interface StoredGamesMetaResponse {
+  user_id: string;
+  total_games: number;
+  latest_game_id: number | null;
+  latest_game_created_at: string | null;
+}
+
 export interface StoredGameDetail extends AnalysisResponse {
   id: number;
+  public_id: string;
   player_color: PlayerColor;
 }

@@ -9,11 +9,13 @@ from app.config import settings
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS stored_games (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    public_id TEXT UNIQUE,
     user_id TEXT NOT NULL,
     pgn_text TEXT NOT NULL,
     player_color TEXT NOT NULL,
     summary_json TEXT NOT NULL,
     issues_json TEXT NOT NULL,
+    highlights_json TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -43,6 +45,26 @@ def connect() -> sqlite3.Connection:
 def init_db() -> None:
     with connect() as conn:
         conn.executescript(_SCHEMA)
+        columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(stored_games)").fetchall()
+        }
+        if "public_id" not in columns:
+            conn.execute("ALTER TABLE stored_games ADD COLUMN public_id TEXT")
+            conn.execute(
+                "UPDATE stored_games SET public_id = lower(hex(randomblob(16))) WHERE public_id IS NULL"
+            )
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_stored_games_public_id ON stored_games(public_id)"
+            )
+        else:
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_stored_games_public_id ON stored_games(public_id)"
+            )
+        if "highlights_json" not in columns:
+            conn.execute(
+                "ALTER TABLE stored_games ADD COLUMN highlights_json TEXT NOT NULL DEFAULT '[]'"
+            )
         conn.commit()
 
 

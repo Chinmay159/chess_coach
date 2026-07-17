@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
 
 from app.db.database import connect, row_to_dict
 from app.db.repository import StoredGame
@@ -30,7 +31,10 @@ def get_cached_behavior(user_id: str, fingerprint: str) -> BehaviorModel | None:
     data = row_to_dict(row)
     if data["games_fingerprint"] != fingerprint:
         return None
-    return BehaviorModel.model_validate_json(data["result_json"])
+    payload = json.loads(data["result_json"])
+    tactical = payload.setdefault("tactical_patterns", {})
+    tactical.setdefault("missed_mate_opportunities", 0.0)
+    return BehaviorModel.model_validate(payload)
 
 
 def save_behavior_cache(

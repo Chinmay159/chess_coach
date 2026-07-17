@@ -15,12 +15,12 @@ function StatCard({
   hint?: string;
 }) {
   return (
-    <div className="rounded-xl border border-slate-700/60 bg-slate-900/40 p-5">
-      <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
+    <div className="rounded-2xl border border-emerald-800/15 bg-white/85 p-5 shadow-lg shadow-emerald-950/10">
+      <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
         {label}
       </p>
-      <p className="mt-2 text-2xl font-semibold text-slate-100">{value}</p>
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+      <p className="mt-2 text-2xl font-bold text-stone-950">{value}</p>
+      {hint && <p className="mt-1 text-xs text-stone-500">{hint}</p>}
     </div>
   );
 }
@@ -37,16 +37,16 @@ function ListCard({
   accentClass: string;
 }) {
   return (
-    <div className="rounded-xl border border-slate-700/60 bg-slate-900/40 p-6">
+    <div className="rounded-2xl border border-emerald-800/15 bg-white/85 p-6 shadow-lg shadow-emerald-950/10">
       <h3 className={`text-lg font-semibold ${accentClass}`}>{title}</h3>
       {items.length === 0 ? (
-        <p className="mt-3 text-sm text-slate-500">{emptyMessage}</p>
+        <p className="mt-3 text-sm text-stone-500">{emptyMessage}</p>
       ) : (
         <ul className="mt-4 space-y-2">
           {items.map((item) => (
             <li
               key={item}
-              className="rounded-lg border border-slate-700/40 bg-slate-950/30 px-4 py-3 text-sm text-slate-200"
+              className="rounded-xl border border-emerald-900/10 bg-emerald-50/50 px-4 py-3 text-sm text-stone-800"
             >
               {item}
             </li>
@@ -69,13 +69,13 @@ export default function ProfileDashboard({ profile }: ProfileDashboardProps) {
   return (
     <div className="space-y-8">
       <section>
-        <h2 className="text-lg font-semibold text-slate-100">Overview</h2>
+        <h2 className="text-lg font-bold text-stone-950">Overview</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <StatCard label="Games analyzed" value={String(profile.total_games)} />
           <StatCard
-            label="Avg centipawn loss / move"
-            value={`${profile.avg_centipawn_loss} cp`}
-            hint="Across all stored games"
+            label="Spectacular moves"
+            value={String(profile.spectacular_moves ?? 0)}
+            hint="Brilliant-style sacrifices found in your games"
           />
           <StatCard
             label="Most losses in"
@@ -105,13 +105,13 @@ export default function ProfileDashboard({ profile }: ProfileDashboardProps) {
           title="Strengths"
           items={profile.strengths}
           emptyMessage="No strengths identified yet."
-          accentClass="text-emerald-300"
+          accentClass="text-emerald-800"
         />
         <ListCard
           title="Weaknesses"
           items={profile.weaknesses}
           emptyMessage="No weaknesses identified yet."
-          accentClass="text-orange-300"
+          accentClass="text-orange-700"
         />
       </section>
 
@@ -119,7 +119,7 @@ export default function ProfileDashboard({ profile }: ProfileDashboardProps) {
         title="Common patterns"
         items={profile.common_patterns}
         emptyMessage="No patterns detected."
-        accentClass="text-sky-300"
+        accentClass="text-blue-700"
       />
 
       <ErrorTrendChart trend={profile.error_trend} />

@@ -1,7 +1,13 @@
 import type { AnalysisResponse, ApiErrorBody, PlayerColor } from "@/types/analysis";
-import type { BehaviorAnalyzeRequest, BehaviorModel } from "@/types/behavior";
-import type { StoredGameDetail, StoredGamesListResponse } from "@/types/games";
-import type { PlayerProfile, ProfileAnalyzeRequest } from "@/types/profile";
+import type { BehaviorModel } from "@/types/behavior";
+import type {
+  StoredGameDetail,
+  StoredGamesAllResponse,
+  StoredGamesListResponse,
+  StoredGamesMetaResponse,
+} from "@/types/games";
+import type { PlayerProfile } from "@/types/profile";
+import { supabase } from "@/lib/supabase";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -15,6 +21,22 @@ function formatApiError(body: ApiErrorBody, status: number): string {
   return `Request failed with status ${status}`;
 }
 
+async function authHeaders(): Promise<HeadersInit> {
+  if (!supabase) {
+    throw new Error("Supabase is not configured.");
+  }
+  const { data, error } = await supabase.auth.refreshSession();
+  if (error) {
+    throw new Error("Please sign in again.");
+  }
+
+  const token = data.session?.access_token;
+  if (!token) {
+    throw new Error("Please sign in again.");
+  }
+  return { Authorization: `Bearer ${token}` };
+}
+
 /**
  * Upload a PGN file to the FastAPI /analyze endpoint.
  * Uses fetch + FormData so the browser sends multipart/form-data.
@@ -22,17 +44,14 @@ function formatApiError(body: ApiErrorBody, status: number): string {
 export async function analyzePgnFile(
   file: File,
   playerColor: PlayerColor,
-  userId?: string,
 ): Promise<AnalysisResponse> {
   const formData = new FormData();
   formData.append("file", file);
   formData.append("player_color", playerColor);
-  if (userId?.trim()) {
-    formData.append("user_id", userId.trim());
-  }
 
   const response = await fetch(`${API_BASE}/analyze`, {
     method: "POST",
+    headers: await authHeaders(),
     body: formData,
   });
 
@@ -50,12 +69,10 @@ export async function analyzePgnFile(
   return (await response.json()) as AnalysisResponse;
 }
 
-export async function analyzeBehavior(userId: string): Promise<BehaviorModel> {
-  const body: BehaviorAnalyzeRequest = { user_id: userId.trim() };
+export async function analyzeBehavior(): Promise<BehaviorModel> {
   const response = await fetch(`${API_BASE}/behavior/analyze`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    headers: await authHeaders(),
   });
 
   if (!response.ok) {
@@ -72,14 +89,10 @@ export async function analyzeBehavior(userId: string): Promise<BehaviorModel> {
   return (await response.json()) as BehaviorModel;
 }
 
-export async function generatePlayerProfile(
-  userId: string,
-): Promise<PlayerProfile> {
-  const body: ProfileAnalyzeRequest = { user_id: userId.trim() };
+export async function generatePlayerProfile(): Promise<PlayerProfile> {
   const response = await fetch(`${API_BASE}/profile/analyze`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    headers: await authHeaders(),
   });
 
   if (!response.ok) {
@@ -96,9 +109,10 @@ export async function generatePlayerProfile(
   return (await response.json()) as PlayerProfile;
 }
 
-export async function listRecentGames(userId: string): Promise<StoredGamesListResponse> {
-  const params = new URLSearchParams({ user_id: userId.trim() });
-  const response = await fetch(`${API_BASE}/games?${params}`);
+export async function listRecentGames(): Promise<StoredGamesListResponse> {
+  const response = await fetch(`${API_BASE}/games`, {
+    headers: await authHeaders(),
+  });
 
   if (!response.ok) {
     let message = `Failed to load games (${response.status})`;
@@ -114,12 +128,48 @@ export async function listRecentGames(userId: string): Promise<StoredGamesListRe
   return (await response.json()) as StoredGamesListResponse;
 }
 
-export async function getStoredGame(
-  gameId: number,
-  userId: string,
-): Promise<StoredGameDetail> {
-  const params = new URLSearchParams({ user_id: userId.trim() });
-  const response = await fetch(`${API_BASE}/games/${gameId}?${params}`);
+export async function listAllGames(): Promise<StoredGamesAllResponse> {
+  const response = await fetch(`${API_BASE}/games/all`, {
+    headers: await authHeaders(),
+  });
+
+  if (!response.ok) {
+    let message = `Failed to load all games (${response.status})`;
+    try {
+      const body = (await response.json()) as ApiErrorBody;
+      message = formatApiError(body, response.status);
+    } catch {
+      // keep generic message
+    }
+    throw new Error(message);
+  }
+
+  return (await response.json()) as StoredGamesAllResponse;
+}
+
+export async function getGamesMeta(): Promise<StoredGamesMetaResponse> {
+  const response = await fetch(`${API_BASE}/games/meta`, {
+    headers: await authHeaders(),
+  });
+
+  if (!response.ok) {
+    let message = `Failed to load game metadata (${response.status})`;
+    try {
+      const body = (await response.json()) as ApiErrorBody;
+      message = formatApiError(body, response.status);
+    } catch {
+      // keep generic message
+    }
+    throw new Error(message);
+  }
+
+  return (await response.json()) as StoredGamesMetaResponse;
+}
+
+export async function getStoredGame(gameId: string): Promise<StoredGameDetail> {
+  const response = await fetch(`${API_BASE}/games/${gameId}`, {
+    headers: await authHeaders(),
+  });
 
   if (!response.ok) {
     let message = `Failed to load game (${response.status})`;
@@ -135,15 +185,31 @@ export async function getStoredGame(
   return (await response.json()) as StoredGameDetail;
 }
 
-export function lichessImportUrl(gameId: number, userId: string): string {
-  const params = new URLSearchParams({ user_id: userId.trim() });
-  return `${API_BASE}/games/${gameId}/lichess?${params}`;
+export async function importStoredGameToLichess(gameId: string): Promise<string> {
+  const response = await fetch(`${API_BASE}/games/${gameId}/lichess`, {
+    method: "POST",
+    headers: await authHeaders(),
+  });
+
+  if (!response.ok) {
+    let message = `Failed to import game (${response.status})`;
+    try {
+      const body = (await response.json()) as ApiErrorBody;
+      message = formatApiError(body, response.status);
+    } catch {
+      // keep generic message
+    }
+    throw new Error(message);
+  }
+
+  const body = (await response.json()) as { url: string };
+  return body.url;
 }
 
-export async function deleteStoredGame(gameId: number, userId: string): Promise<void> {
-  const params = new URLSearchParams({ user_id: userId.trim() });
-  const response = await fetch(`${API_BASE}/games/${gameId}?${params}`, {
+export async function deleteStoredGame(gameId: string): Promise<void> {
+  const response = await fetch(`${API_BASE}/games/${gameId}`, {
     method: "DELETE",
+    headers: await authHeaders(),
   });
 
   if (!response.ok && response.status !== 204) {
