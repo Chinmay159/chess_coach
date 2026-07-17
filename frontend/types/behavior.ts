@@ -6,6 +6,7 @@ export type RiskTakingStyle = "conservative" | "balanced" | "aggressive";
 export interface TacticalPatterns {
   hanging_piece_frequency: number;
   missed_tactical_opportunities: number;
+  missed_mate_opportunities?: number;
   fork_related_blunders: number;
 }
 

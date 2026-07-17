@@ -30,6 +30,7 @@ class GameBehaviorSignals:
     player_moves: int = 0
     hanging_piece_events: int = 0
     tactical_misses: int = 0
+    missed_mates: int = 0
     fork_related_blunders: int = 0
     development_delay: bool = False
     king_safety_events: int = 0
@@ -47,6 +48,7 @@ class AggregateBehaviorSignals:
     total_player_moves: int = 0
     hanging_piece_events: int = 0
     tactical_misses: int = 0
+    missed_mates: int = 0
     fork_related_blunders: int = 0
     development_delay_games: int = 0
     king_safety_events: int = 0
@@ -171,6 +173,8 @@ def scan_game(game: StoredGame) -> GameBehaviorSignals:
 
         if issue:
             signals.phase_loss_counts[_phase_for_move(move_number)] += 1
+            if issue.missed_mate:
+                signals.missed_mates += 1
             if issue.category == MistakeCategory.BLUNDER:
                 signals.blunders += 1
             if issue.category == MistakeCategory.MISTAKE:
@@ -224,6 +228,7 @@ def aggregate_signals(game_signals: list[GameBehaviorSignals]) -> AggregateBehav
         agg.total_player_moves += game.player_moves
         agg.hanging_piece_events += game.hanging_piece_events
         agg.tactical_misses += game.tactical_misses
+        agg.missed_mates += game.missed_mates
         agg.fork_related_blunders += game.fork_related_blunders
         if game.development_delay:
             agg.development_delay_games += 1

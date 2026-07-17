@@ -72,6 +72,7 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
     if not games:
         return PlayerProfile(
             total_games=0,
+            spectacular_moves=0,
             avg_centipawn_loss=0.0,
             blunder_rate=0.0,
             mistake_rate=0.0,
@@ -85,12 +86,14 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
 
     total_player_moves = 0
     total_centipawn_loss = 0
+    spectacular_moves = 0
     category_counts: Counter[MistakeCategory] = Counter()
     phase_counts: Counter[GamePhase] = Counter()
 
     for game in games:
         moves = _player_move_count(game.pgn_text, game.player_color)
         total_player_moves += moves
+        spectacular_moves += len(game.highlights)
 
         for issue in game.issues:
             total_centipawn_loss += issue.centipawn_loss
@@ -133,6 +136,7 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
 
     return PlayerProfile(
         total_games=len(games),
+        spectacular_moves=spectacular_moves,
         avg_centipawn_loss=round(avg_centipawn_loss, 1),
         blunder_rate=round(blunder_rate, 4),
         mistake_rate=round(mistake_rate, 4),

@@ -18,6 +18,7 @@ class BehaviorAnalyzeRequest(BaseModel):
 class TacticalPatterns(BaseModel):
     hanging_piece_frequency: float
     missed_tactical_opportunities: float
+    missed_mate_opportunities: float
     fork_related_blunders: float
 
 

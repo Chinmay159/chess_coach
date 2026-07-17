@@ -78,6 +78,8 @@ export default function HomePage() {
         <StoredGamesList
           refreshKey={gamesRefreshKey}
           disabled={view === "loading"}
+          allGamesHref="/games"
+          allGamesLabel="See all games"
         />
         <UploadForm onAnalyze={handleAnalyze} disabled={view === "loading"} />
       </div>

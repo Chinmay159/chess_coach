@@ -3,16 +3,16 @@
 import { useState } from "react";
 
 import { useAuth } from "@/components/AuthProvider";
-import LoadingState from "@/components/LoadingState";
 
 type AuthMode = "signin" | "signup";
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
-  const { configured, loading, user, signIn, signUp } = useAuth();
+  const { configured, loading, user, signIn, signInWithGoogle, signUp } = useAuth();
   const [mode, setMode] = useState<AuthMode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [message, setMessage] = useState("");
 
   async function handleSubmit(event: React.FormEvent) {
@@ -34,6 +34,18 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     }
   }
 
+  async function handleGoogleSignIn() {
+    setGoogleSubmitting(true);
+    setMessage("");
+
+    try {
+      await signInWithGoogle();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Google sign-in failed.");
+      setGoogleSubmitting(false);
+    }
+  }
+
   if (!configured) {
     return (
       <main className="mx-auto flex min-h-screen max-w-xl items-center px-4 py-12">
@@ -50,8 +62,18 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 sm:px-6">
-        <LoadingState />
+      <main className="mx-auto flex min-h-screen max-w-3xl items-center px-4 py-12 sm:px-6">
+        <section className="w-full rounded-2xl border border-emerald-800/15 bg-white/85 p-8 text-center shadow-xl shadow-emerald-950/10">
+          <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
+            Chess Coach
+          </p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-stone-950 sm:text-4xl">
+            Learn from your games
+          </h1>
+          <p className="mx-auto mt-3 max-w-lg text-sm text-stone-600">
+            Getting your account ready...
+          </p>
+        </section>
       </main>
     );
   }
@@ -69,6 +91,39 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         <h1 className="mt-2 text-2xl font-bold text-stone-950">
           {mode === "signin" ? "Sign in to continue" : "Create your account"}
         </h1>
+
+        <button
+          type="button"
+          onClick={handleGoogleSignIn}
+          disabled={submitting || googleSubmitting}
+          className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-stone-800 shadow-sm transition hover:border-stone-400 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5 shrink-0">
+            <path
+              fill="#FFC107"
+              d="M43.6 20.5H42V20H24v8h11.3C33.7 32 29.3 35 24 35c-6.1 0-11-4.9-11-11s4.9-11 11-11c2.8 0 5.3 1 7.3 2.8l5.7-5.7C33.5 7.2 29 5.5 24 5.5 13.5 5.5 5 14 5 24.5S13.5 43.5 24 43.5 43 35 43 24.5c0-1.3-.1-2.4-.4-4Z"
+            />
+            <path
+              fill="#FF3D00"
+              d="M6.3 14.7 12.9 19.5C14.7 15.4 19 12.5 24 12.5c2.8 0 5.3 1 7.3 2.8l5.7-5.7C33.5 7.2 29 5.5 24 5.5c-7.3 0-13.6 4.1-16.8 10.2Z"
+            />
+            <path
+              fill="#4CAF50"
+              d="M24 43.5c4.9 0 9.4-1.8 12.8-4.8l-5.9-5C29 35.4 26.7 36.3 24 36.3c-5.2 0-9.5-3-11.3-7.5l-6.5 5C9.3 39.8 16.1 43.5 24 43.5Z"
+            />
+            <path
+              fill="#1976D2"
+              d="M43 24.5c0-1.3-.1-2.4-.4-4H24v8h11.3c-.9 2.4-2.6 4.3-4.8 5.5l5.9 5C39.6 35.9 43 30.9 43 24.5Z"
+            />
+          </svg>
+          {googleSubmitting ? "Connecting..." : "Continue with Google"}
+        </button>
+
+        <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-[0.25em] text-stone-400">
+          <span className="h-px flex-1 bg-stone-200" />
+          or
+          <span className="h-px flex-1 bg-stone-200" />
+        </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>

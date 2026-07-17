@@ -7,7 +7,13 @@ import chess.engine
 import chess.pgn
 
 from app.config import settings
-from app.models.schemas import GameSummary, MistakeCategory, MoveIssue
+from app.models.schemas import (
+    GameSummary,
+    MistakeCategory,
+    MoveHighlight,
+    MoveHighlightCategory,
+    MoveIssue,
+)
 from app.services.pgn_parser import parse_pgn_game
 
 # Centipawn-loss thresholds (common chess-site conventions).
@@ -27,6 +33,29 @@ MAX_WITHIN_LOSING_LOSS = 80
 
 # Softer penalty per ply when both lines are winning forced mates for the player.
 MATE_PLY_DRIFT_CP = 12
+
+# Stockfish sometimes reports a huge eval instead of an explicit mate score.
+MATE_LIKE_CP = 9_900
+MISSED_MATE_FAIL_CP = 5
+
+# "Spectacular" is intentionally rare: an engine-approved sacrifice from a
+# non-winning position that still leaves the player objectively safe.
+SPECTACULAR_MAX_CP_LOSS = 20
+SPECTACULAR_MIN_SACRIFICE_CP = 300
+SPECTACULAR_MAX_EVAL_BEFORE_CP = 300
+SPECTACULAR_MIN_EVAL_AFTER_CP = -50
+
+# For unfinished PGNs, infer the practical result from the final evaluation.
+UNFINISHED_WIN_CP = 200
+UNFINISHED_LOSS_CP = -200
+
+PIECE_VALUES_CP = {
+    chess.PAWN: 100,
+    chess.KNIGHT: 300,
+    chess.BISHOP: 300,
+    chess.ROOK: 500,
+    chess.QUEEN: 900,
+}
 
 
 @dataclass(frozen=True)
@@ -130,6 +159,26 @@ def _classify_loss(cp_loss: int) -> MistakeCategory | None:
     return None
 
 
+def _best_is_mate_like(best: EvalSnapshot) -> bool:
+    return (best.mate is not None and best.mate > 0) or best.cp >= MATE_LIKE_CP
+
+
+def _missed_mate_note(best: EvalSnapshot, played: EvalSnapshot) -> str | None:
+    if not _best_is_mate_like(best):
+        return None
+    if played.cp > MISSED_MATE_FAIL_CP:
+        return None
+    return "You had mate on the board, but this move turned it into a losing position."
+
+
+def _mate_like_centipawn_loss(best: EvalSnapshot, played: EvalSnapshot) -> int | None:
+    if not _best_is_mate_like(best):
+        return None
+    if played.cp > MISSED_MATE_FAIL_CP:
+        return min(max(0, best.cp - played.cp), MAX_WITHIN_WINNING_LOSS)
+    return None
+
+
 def _color_name(board: chess.Board) -> str:
     return "white" if board.turn == chess.WHITE else "black"
 
@@ -138,14 +187,113 @@ def _full_move_number(ply: int) -> int:
     return (ply + 1) // 2
 
 
-def analyze_game(pgn_text: str, player_color: str) -> tuple[GameSummary, list[MoveIssue]]:
+def _result_for_player_outcome(player_color: str, outcome: str) -> str:
+    if outcome == "draw":
+        return "1/2-1/2"
+    player_is_white = player_color == "white"
+    player_wins = outcome == "win"
+    if player_wins:
+        return "1-0" if player_is_white else "0-1"
+    return "0-1" if player_is_white else "1-0"
+
+
+def _infer_unfinished_result(player_color: str, final_eval: EvalSnapshot) -> str:
+    if final_eval.mate is not None and final_eval.mate > 0:
+        return _result_for_player_outcome(player_color, "win")
+    if final_eval.mate is not None and final_eval.mate < 0:
+        return _result_for_player_outcome(player_color, "loss")
+    if final_eval.cp >= UNFINISHED_WIN_CP:
+        return _result_for_player_outcome(player_color, "win")
+    if final_eval.cp <= UNFINISHED_LOSS_CP:
+        return _result_for_player_outcome(player_color, "loss")
+    return _result_for_player_outcome(player_color, "draw")
+
+
+def _known_board_result(board: chess.Board) -> str | None:
+    outcome = board.outcome(claim_draw=True)
+    if outcome is None:
+        return None
+    return outcome.result()
+
+
+def _should_infer_result(summary: GameSummary) -> bool:
+    return not summary.result or summary.result == "*"
+
+
+def _final_board(game: chess.pgn.Game) -> chess.Board:
+    board = game.board()
+    for move in game.mainline_moves():
+        board.push(move)
+    return board
+
+
+def infer_unfinished_game_result(pgn_text: str, player_color: str) -> str:
+    game, summary = parse_pgn_game(pgn_text)
+    if not _should_infer_result(summary):
+        return summary.result
+
+    board = _final_board(game)
+    known_result = _known_board_result(board)
+    if known_result is not None and known_result != "*":
+        return known_result
+
+    depth = settings.stockfish_depth
+    with chess.engine.SimpleEngine.popen_uci(settings.stockfish_path) as engine:
+        final_eval = _snapshot_after_move(board, engine, depth, player_color)
+    return _infer_unfinished_result(player_color, final_eval)
+
+
+def _material_balance_cp(board: chess.Board, player: chess.Color) -> int:
+    own = 0
+    opponent = 0
+    for piece_type, value in PIECE_VALUES_CP.items():
+        own += len(board.pieces(piece_type, player)) * value
+        opponent += len(board.pieces(piece_type, not player)) * value
+    return own - opponent
+
+
+def _sacrifice_cp(before: chess.Board, after: chess.Board, player: chess.Color) -> int:
+    return max(0, _material_balance_cp(before, player) - _material_balance_cp(after, player))
+
+
+def _is_spectacular_move(
+    *,
+    board_before: chess.Board,
+    board_after: chess.Board,
+    player_color: str,
+    eval_before: EvalSnapshot,
+    eval_after_played: EvalSnapshot,
+    centipawn_loss: int,
+) -> tuple[bool, int]:
+    player = _chess_color(player_color)
+    sacrifice = _sacrifice_cp(board_before, board_after, player)
+
+    if sacrifice < SPECTACULAR_MIN_SACRIFICE_CP:
+        return False, sacrifice
+    if centipawn_loss > SPECTACULAR_MAX_CP_LOSS:
+        return False, sacrifice
+    if eval_before.cp >= SPECTACULAR_MAX_EVAL_BEFORE_CP:
+        return False, sacrifice
+    if eval_after_played.cp < SPECTACULAR_MIN_EVAL_AFTER_CP:
+        return False, sacrifice
+    if eval_after_played.mate is not None and eval_after_played.mate < 0:
+        return False, sacrifice
+
+    return True, sacrifice
+
+
+def analyze_game(
+    pgn_text: str,
+    player_color: str,
+) -> tuple[GameSummary, list[MoveIssue], list[MoveHighlight]]:
     """
     Walk the mainline, compare each played move to Stockfish's best move,
-    and record inaccuracies, mistakes, and blunders.
+    and record inaccuracies, mistakes, blunders, and rare positive highlights.
     """
     game, summary = parse_pgn_game(pgn_text)
     board = game.board()
     issues: list[MoveIssue] = []
+    highlights: list[MoveHighlight] = []
     depth = settings.stockfish_depth
 
     with chess.engine.SimpleEngine.popen_uci(settings.stockfish_path) as engine:
@@ -173,8 +321,14 @@ def analyze_game(pgn_text: str, player_color: str) -> tuple[GameSummary, list[Mo
                 board_played, engine, depth, player_color
             )
 
-            centipawn_loss = _effective_centipawn_loss(eval_after_best, eval_after_played)
+            mate_like_loss = _mate_like_centipawn_loss(eval_after_best, eval_after_played)
+            centipawn_loss = (
+                mate_like_loss
+                if mate_like_loss is not None
+                else _effective_centipawn_loss(eval_after_best, eval_after_played)
+            )
             category = _classify_loss(centipawn_loss)
+            missed_mate_note = _missed_mate_note(eval_after_best, eval_after_played)
 
             if category is not None:
                 issues.append(
@@ -189,14 +343,49 @@ def analyze_game(pgn_text: str, player_color: str) -> tuple[GameSummary, list[Mo
                         eval_after_played_cp=eval_after_played.cp,
                         centipawn_loss=centipawn_loss,
                         category=category,
+                        missed_mate=missed_mate_note is not None,
+                        note=missed_mate_note,
                     )
                 )
+            else:
+                spectacular, sacrifice = _is_spectacular_move(
+                    board_before=board,
+                    board_after=board_played,
+                    player_color=player_color,
+                    eval_before=eval_before,
+                    eval_after_played=eval_after_played,
+                    centipawn_loss=centipawn_loss,
+                )
+                if spectacular:
+                    highlights.append(
+                        MoveHighlight(
+                            move_number=_full_move_number(ply),
+                            ply=ply,
+                            color=color,
+                            player_move=board.san(move),
+                            best_move=board.san(best_move),
+                            eval_before_cp=eval_before.cp,
+                            eval_after_played_cp=eval_after_played.cp,
+                            centipawn_loss=centipawn_loss,
+                            sacrifice_cp=sacrifice,
+                            category=MoveHighlightCategory.SPECTACULAR,
+                        )
+                    )
 
             board.push(move)
 
-    return summary, issues
+        if _should_infer_result(summary):
+            summary.result = _known_board_result(board)
+            if summary.result is None or summary.result == "*":
+                final_eval = _snapshot_after_move(board, engine, depth, player_color)
+                summary.result = _infer_unfinished_result(player_color, final_eval)
+
+    return summary, issues, highlights
 
 
-def analyze_pgn_file(pgn_bytes: bytes, player_color: str) -> tuple[GameSummary, list[MoveIssue]]:
+def analyze_pgn_file(
+    pgn_bytes: bytes,
+    player_color: str,
+) -> tuple[GameSummary, list[MoveIssue], list[MoveHighlight]]:
     text = pgn_bytes.decode("utf-8", errors="replace")
     return analyze_game(text, player_color)

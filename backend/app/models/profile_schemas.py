@@ -23,6 +23,7 @@ class DailyMetrics(BaseModel):
 
 class PlayerProfile(BaseModel):
     total_games: int
+    spectacular_moves: int = 0
     avg_centipawn_loss: float
     blunder_rate: float
     mistake_rate: float
@@ -32,4 +33,3 @@ class PlayerProfile(BaseModel):
     strengths: list[str]
     weaknesses: list[str]
     error_trend: list[DailyMetrics] = Field(default_factory=list)
-

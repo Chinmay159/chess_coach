@@ -3,19 +3,28 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from uuid import uuid4
 
 from app.db.database import connect, row_to_dict
-from app.models.schemas import AnalysisResponse, GameSummary, MoveIssue, PlayerColor
+from app.models.schemas import (
+    AnalysisResponse,
+    GameSummary,
+    MoveHighlight,
+    MoveIssue,
+    PlayerColor,
+)
 
 
 @dataclass
 class StoredGame:
     id: int
+    public_id: str
     user_id: str
     pgn_text: str
     player_color: str
     summary: GameSummary
     issues: list[MoveIssue]
+    highlights: list[MoveHighlight]
     created_at: str
 
 
@@ -25,21 +34,27 @@ def save_game(
     player_color: PlayerColor,
     analysis: AnalysisResponse,
 ) -> int:
+    public_id = uuid4().hex
     summary_json = analysis.summary.model_dump_json()
     issues_json = json.dumps([issue.model_dump() for issue in analysis.issues])
+    highlights_json = json.dumps(
+        [highlight.model_dump() for highlight in analysis.highlights]
+    )
 
     with connect() as conn:
         cursor = conn.execute(
             """
-            INSERT INTO stored_games (user_id, pgn_text, player_color, summary_json, issues_json, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO stored_games (public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                public_id,
                 user_id.strip(),
                 pgn_text,
                 player_color.value,
                 summary_json,
                 issues_json,
+                highlights_json,
                 datetime.now(timezone.utc).isoformat(),
             ),
         )
@@ -51,10 +66,25 @@ def list_games_for_user(user_id: str) -> list[StoredGame]:
     with connect() as conn:
         rows = conn.execute(
             """
-            SELECT id, user_id, pgn_text, player_color, summary_json, issues_json, created_at
+            SELECT id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at
             FROM stored_games
             WHERE user_id = ?
             ORDER BY created_at ASC
+            """,
+            (user_id.strip(),),
+        ).fetchall()
+
+    return _rows_to_stored_games(rows)
+
+
+def list_all_games_for_user(user_id: str) -> list[StoredGame]:
+    with connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at
+            FROM stored_games
+            WHERE user_id = ?
+            ORDER BY created_at DESC, id DESC
             """,
             (user_id.strip(),),
         ).fetchall()
@@ -66,7 +96,7 @@ def list_recent_games_for_user(user_id: str, limit: int = 5) -> list[StoredGame]
     with connect() as conn:
         rows = conn.execute(
             """
-            SELECT id, user_id, pgn_text, player_color, summary_json, issues_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at
             FROM stored_games
             WHERE user_id = ?
             ORDER BY created_at DESC
@@ -77,13 +107,13 @@ def list_recent_games_for_user(user_id: str, limit: int = 5) -> list[StoredGame]
     return _rows_to_stored_games(rows)
 
 
-def get_game_for_user(game_id: int, user_id: str) -> StoredGame | None:
+def get_game_for_user(game_id: str, user_id: str) -> StoredGame | None:
     with connect() as conn:
         row = conn.execute(
             """
-            SELECT id, user_id, pgn_text, player_color, summary_json, issues_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at
             FROM stored_games
-            WHERE id = ? AND user_id = ?
+            WHERE public_id = ? AND user_id = ?
             """,
             (game_id, user_id.strip()),
         ).fetchone()
@@ -92,14 +122,27 @@ def get_game_for_user(game_id: int, user_id: str) -> StoredGame | None:
     return _rows_to_stored_games([row])[0]
 
 
-def delete_game_for_user(game_id: int, user_id: str) -> bool:
+def delete_game_for_user(game_id: str, user_id: str) -> bool:
     with connect() as conn:
         cursor = conn.execute(
-            "DELETE FROM stored_games WHERE id = ? AND user_id = ?",
+            "DELETE FROM stored_games WHERE public_id = ? AND user_id = ?",
             (game_id, user_id.strip()),
         )
         conn.commit()
         return cursor.rowcount > 0
+
+
+def update_game_summary(game_id: int, user_id: str, summary: GameSummary) -> None:
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE stored_games
+            SET summary_json = ?
+            WHERE id = ? AND user_id = ?
+            """,
+            (summary.model_dump_json(), game_id, user_id.strip()),
+        )
+        conn.commit()
 
 
 def _rows_to_stored_games(rows: list) -> list[StoredGame]:
@@ -109,14 +152,20 @@ def _rows_to_stored_games(rows: list) -> list[StoredGame]:
         summary = GameSummary.model_validate_json(data["summary_json"])
         issues_raw = json.loads(data["issues_json"])
         issues = [MoveIssue.model_validate(item) for item in issues_raw]
+        highlights_raw = json.loads(data.get("highlights_json") or "[]")
+        highlights = [
+            MoveHighlight.model_validate(item) for item in highlights_raw
+        ]
         games.append(
-            StoredGame(
-                id=data["id"],
-                user_id=data["user_id"],
-                pgn_text=data["pgn_text"],
+                StoredGame(
+                    id=data["id"],
+                    public_id=data["public_id"],
+                    user_id=data["user_id"],
+                    pgn_text=data["pgn_text"],
                 player_color=data["player_color"],
                 summary=summary,
                 issues=issues,
+                highlights=highlights,
                 created_at=data["created_at"],
             )
         )
@@ -136,7 +185,7 @@ def latest_game_for_user(user_id: str) -> StoredGame | None:
     with connect() as conn:
         row = conn.execute(
             """
-            SELECT id, user_id, pgn_text, player_color, summary_json, issues_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at
             FROM stored_games
             WHERE user_id = ?
             ORDER BY created_at DESC, id DESC

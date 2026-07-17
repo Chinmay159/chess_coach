@@ -18,6 +18,7 @@ interface AuthContextValue {
   session: Session | null;
   user: User | null;
   signIn: (email: string, password: string) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -59,6 +60,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const signInWithGoogle = useCallback(async () => {
+    if (!supabase) {
+      throw new Error("Supabase is not configured.");
+    }
+
+    const redirectTo = `${window.location.origin}/`;
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo,
+      },
+    });
+
+    if (error) {
+      throw error;
+    }
+  }, []);
+
   const signUp = useCallback(async (email: string, password: string) => {
     if (!supabase) {
       throw new Error("Supabase is not configured.");
@@ -86,10 +105,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       session,
       user: session?.user ?? null,
       signIn,
+      signInWithGoogle,
       signUp,
       signOut,
     }),
-    [loading, session, signIn, signOut, signUp],
+    [loading, session, signIn, signInWithGoogle, signOut, signUp],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -32,7 +32,7 @@ async def analyze_pgn(
     try:
         # Stockfish is CPU-heavy — run off the event loop so other requests stay responsive.
         loop = asyncio.get_running_loop()
-        summary, issues = await loop.run_in_executor(
+        summary, issues, highlights = await loop.run_in_executor(
             None,
             partial(analyze_pgn_file, content, player_color.value),
         )
@@ -54,7 +54,12 @@ async def analyze_pgn(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Analysis failed: {exc}") from exc
 
-    response = AnalysisResponse(summary=summary, issues=issues, coaching_notes=None)
+    response = AnalysisResponse(
+        summary=summary,
+        issues=issues,
+        highlights=highlights,
+        coaching_notes=None,
+    )
 
     save_game(
         user_id=user_id,

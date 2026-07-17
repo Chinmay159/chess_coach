@@ -73,9 +73,9 @@ export default function ProfileDashboard({ profile }: ProfileDashboardProps) {
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <StatCard label="Games analyzed" value={String(profile.total_games)} />
           <StatCard
-            label="Avg centipawn loss / move"
-            value={`${profile.avg_centipawn_loss} cp`}
-            hint="Across all stored games"
+            label="Spectacular moves"
+            value={String(profile.spectacular_moves ?? 0)}
+            hint="Brilliant-style sacrifices found in your games"
           />
           <StatCard
             label="Most losses in"

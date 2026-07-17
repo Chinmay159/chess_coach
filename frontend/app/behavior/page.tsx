@@ -39,6 +39,11 @@ export default function BehaviorPage() {
 
     const cacheKey = `chess-coach:behavior:${userId}`;
     const cached = readCachedView<BehaviorModel>(cacheKey);
+    if (cached) {
+      setModel(cached.data);
+      setView("success");
+      setCacheMeta(cached.meta);
+    }
 
     getGamesMeta()
       .then((meta) => {
@@ -137,18 +142,20 @@ export default function BehaviorPage() {
         </p>
       </header>
 
-      <div className="space-y-6">
-        <div className="flex justify-center">
-          <button
-            type="button"
-            onClick={handleAnalyze}
-            disabled={view === "loading"}
-            className="rounded-lg bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Analyze My Play Style
-          </button>
+      {view !== "success" && (
+        <div className="space-y-6">
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={handleAnalyze}
+              disabled={view === "loading"}
+              className="rounded-lg bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Analyze My Play Style
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="mt-8">
         {view === "loading" && <LoadingState />}
@@ -159,7 +166,7 @@ export default function BehaviorPage() {
         {view === "idle" && metaReady && (
           <p className="rounded-2xl border border-emerald-800/15 bg-white/80 px-6 py-8 text-center text-sm text-stone-600 shadow-sm">
             {cacheMeta
-              ? "Your play style is still ready. It will reset after another game is added."
+              ? "Your play style will stay here until another game is added."
               : "Save games while signed in on the home page, then analyze your behavioral patterns here."}
           </p>
         )}

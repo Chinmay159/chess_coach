@@ -63,6 +63,10 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
           value={formatRate(t.missed_tactical_opportunities)}
         />
         <MetricRow
+          label="Missed mate opportunities"
+          value={formatRate(t.missed_mate_opportunities ?? 0)}
+        />
+        <MetricRow
           label="Fork-related blunders"
           value={formatRate(t.fork_related_blunders)}
         />

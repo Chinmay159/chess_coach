@@ -2,6 +2,7 @@ import type { AnalysisResponse, ApiErrorBody, PlayerColor } from "@/types/analys
 import type { BehaviorModel } from "@/types/behavior";
 import type {
   StoredGameDetail,
+  StoredGamesAllResponse,
   StoredGamesListResponse,
   StoredGamesMetaResponse,
 } from "@/types/games";
@@ -127,6 +128,25 @@ export async function listRecentGames(): Promise<StoredGamesListResponse> {
   return (await response.json()) as StoredGamesListResponse;
 }
 
+export async function listAllGames(): Promise<StoredGamesAllResponse> {
+  const response = await fetch(`${API_BASE}/games/all`, {
+    headers: await authHeaders(),
+  });
+
+  if (!response.ok) {
+    let message = `Failed to load all games (${response.status})`;
+    try {
+      const body = (await response.json()) as ApiErrorBody;
+      message = formatApiError(body, response.status);
+    } catch {
+      // keep generic message
+    }
+    throw new Error(message);
+  }
+
+  return (await response.json()) as StoredGamesAllResponse;
+}
+
 export async function getGamesMeta(): Promise<StoredGamesMetaResponse> {
   const response = await fetch(`${API_BASE}/games/meta`, {
     headers: await authHeaders(),
@@ -146,9 +166,7 @@ export async function getGamesMeta(): Promise<StoredGamesMetaResponse> {
   return (await response.json()) as StoredGamesMetaResponse;
 }
 
-export async function getStoredGame(
-  gameId: number,
-): Promise<StoredGameDetail> {
+export async function getStoredGame(gameId: string): Promise<StoredGameDetail> {
   const response = await fetch(`${API_BASE}/games/${gameId}`, {
     headers: await authHeaders(),
   });
@@ -167,7 +185,7 @@ export async function getStoredGame(
   return (await response.json()) as StoredGameDetail;
 }
 
-export async function importStoredGameToLichess(gameId: number): Promise<string> {
+export async function importStoredGameToLichess(gameId: string): Promise<string> {
   const response = await fetch(`${API_BASE}/games/${gameId}/lichess`, {
     method: "POST",
     headers: await authHeaders(),
@@ -188,7 +206,7 @@ export async function importStoredGameToLichess(gameId: number): Promise<string>
   return body.url;
 }
 
-export async function deleteStoredGame(gameId: number): Promise<void> {
+export async function deleteStoredGame(gameId: string): Promise<void> {
   const response = await fetch(`${API_BASE}/games/${gameId}`, {
     method: "DELETE",
     headers: await authHeaders(),
