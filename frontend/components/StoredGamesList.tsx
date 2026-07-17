@@ -99,31 +99,31 @@ export default function StoredGamesList({ refreshKey = 0, disabled }: StoredGame
   }
 
   return (
-    <section className="rounded-xl border border-slate-700/60 bg-slate-900/40 p-6">
+    <section className="rounded-2xl border border-emerald-800/15 bg-white/85 p-6 shadow-lg shadow-emerald-950/10">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium text-slate-200">Your recent games</h2>
+        <h2 className="text-sm font-semibold text-stone-800">Your recent games</h2>
         <button
           type="button"
           onClick={loadGames}
           disabled={disabled || loading}
-          className="text-xs text-slate-500 transition hover:text-emerald-400 disabled:opacity-40"
+          className="text-xs font-medium text-stone-500 transition hover:text-emerald-800 disabled:opacity-40"
         >
           Refresh
         </button>
       </div>
-      <p className="mt-1 text-xs text-slate-500">
+      <p className="mt-1 text-xs text-stone-500">
         Up to 5 most recent games saved to your account. Open to review mistakes or
         delete if you uploaded the wrong PGN.
       </p>
 
       {loading && (
-        <p className="mt-4 text-sm text-slate-500">Loading saved games…</p>
+        <p className="mt-4 text-sm text-stone-500">Loading saved games...</p>
       )}
       {error && !loading && (
-        <p className="mt-4 text-sm text-red-300">{error}</p>
+        <p className="mt-4 text-sm text-red-700">{error}</p>
       )}
       {!loading && !error && games.length === 0 && (
-        <p className="mt-4 text-sm text-slate-500">
+        <p className="mt-4 text-sm text-stone-500">
           No saved games yet. Analyze a PGN while signed in to save it here.
         </p>
       )}
@@ -139,14 +139,14 @@ export default function StoredGamesList({ refreshKey = 0, disabled }: StoredGame
               <li key={game.id}>
                 <Link
                   href={`/games/${game.id}`}
-                  className={`flex items-center justify-between gap-3 rounded-lg border border-slate-700/50 bg-slate-950/40 px-4 py-3 transition hover:border-emerald-500/40 hover:bg-slate-900/60 ${
+                  className={`flex items-center justify-between gap-3 rounded-xl border border-emerald-800/10 bg-emerald-50/50 px-4 py-3 transition hover:border-emerald-700/30 hover:bg-emerald-50 ${
                     disabled || isDeleting ? "pointer-events-none opacity-50" : ""
                   }`}
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-slate-100">{label}</p>
-                    <p className="truncate text-sm text-slate-400">{matchup}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                    <p className="font-semibold text-stone-900">{label}</p>
+                    <p className="truncate text-sm text-stone-600">{matchup}</p>
+                    <p className="mt-0.5 text-xs text-stone-500">
                       As {game.player_color} · {game.issue_count} issues ·{" "}
                       {formatDate(game.created_at)}
                       {game.result ? ` · ${game.result}` : ""}
@@ -156,7 +156,7 @@ export default function StoredGamesList({ refreshKey = 0, disabled }: StoredGame
                     type="button"
                     onClick={(e) => handleOpenOnLichess(e, game.id, label)}
                     disabled={disabled || isDeleting}
-                    className="shrink-0 rounded-md border border-sky-500/30 px-3 py-1.5 text-xs font-medium text-sky-300 transition hover:bg-sky-500/10 disabled:opacity-40"
+                    className="shrink-0 rounded-md border border-blue-600/25 bg-white/70 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-50 disabled:opacity-40"
                   >
                     View on Lichess
                   </button>
@@ -164,7 +164,7 @@ export default function StoredGamesList({ refreshKey = 0, disabled }: StoredGame
                     type="button"
                     onClick={(e) => handleDelete(e, game.id, label)}
                     disabled={disabled || isDeleting}
-                    className="shrink-0 rounded-md border border-red-500/30 px-3 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/10 disabled:opacity-40"
+                    className="shrink-0 rounded-md border border-red-600/25 bg-white/70 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-40"
                   >
                     {isDeleting ? "…" : "Delete"}
                   </button>

@@ -3,9 +3,24 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
-  @apply min-h-screen bg-slate-950 text-slate-100 antialiased;
+  @apply min-h-screen bg-[#f3ead7] text-stone-900 antialiased;
+  background-image:
+    radial-gradient(circle at top left, rgba(129, 199, 132, 0.24), transparent 32rem),
+    radial-gradient(circle at bottom right, rgba(245, 158, 11, 0.16), transparent 28rem),
+    linear-gradient(135deg, rgba(68, 96, 56, 0.06) 25%, transparent 25%),
+    linear-gradient(225deg, rgba(68, 96, 56, 0.06) 25%, transparent 25%);
+  background-position:
+    top left,
+    bottom right,
+    0 0,
+    24px 24px;
+  background-size:
+    auto,
+    auto,
+    48px 48px,
+    48px 48px;
 }

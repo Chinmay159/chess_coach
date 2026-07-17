@@ -19,18 +19,18 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setMenuOpen((open) => !open)}
-              className="flex h-11 max-w-[16rem] items-center gap-3 rounded-full border border-slate-700/70 bg-slate-900/70 px-3 text-left shadow-lg shadow-black/10 ring-1 ring-white/5 transition hover:border-emerald-500/50 hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+              className="flex h-11 max-w-[16rem] items-center gap-3 rounded-full border border-emerald-800/15 bg-white/80 px-3 text-left shadow-sm shadow-emerald-950/10 ring-1 ring-white/60 backdrop-blur transition hover:border-emerald-700/30 hover:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30"
               aria-expanded={menuOpen}
               aria-haspopup="menu"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-sm font-bold text-slate-950">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white">
                 {initial}
               </span>
               <span className="min-w-0">
-                <span className="block text-xs font-medium uppercase tracking-wider text-slate-500">
+                <span className="block text-xs font-medium uppercase tracking-wider text-stone-500">
                   Account
                 </span>
-                <span className="block truncate text-sm font-medium text-slate-100">
+                <span className="block truncate text-sm font-medium text-stone-900">
                   {email}
                 </span>
               </span>
@@ -39,13 +39,13 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 z-20 mt-2 w-56 overflow-hidden rounded-xl border border-slate-700/70 bg-slate-950/95 p-1 shadow-2xl shadow-black/30 ring-1 ring-white/5"
+                className="absolute right-0 z-20 mt-2 w-56 overflow-hidden rounded-xl border border-emerald-800/15 bg-white/95 p-1 shadow-xl shadow-emerald-950/15 ring-1 ring-white/80"
               >
                 <Link
                   href="/profile"
                   role="menuitem"
                   onClick={() => setMenuOpen(false)}
-                  className="block rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition hover:bg-slate-800 hover:text-emerald-300"
+                  className="block rounded-lg px-3 py-2 text-sm font-medium text-stone-700 transition hover:bg-emerald-50 hover:text-emerald-800"
                 >
                   Player profile
                 </Link>
@@ -56,7 +56,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
                     setMenuOpen(false);
                     void signOut();
                   }}
-                  className="block w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-300 transition hover:bg-red-950/40 hover:text-red-300"
+                  className="block w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-stone-700 transition hover:bg-red-50 hover:text-red-700"
                 >
                   Sign out
                 </button>

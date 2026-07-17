@@ -12,12 +12,15 @@ from app.api.auth import get_current_user_id
 from app.db.repository import (
     delete_game_for_user,
     get_game_for_user,
+    latest_game_for_user,
+    count_games_for_user,
     list_recent_games_for_user,
 )
 from app.models.game_schemas import (
     StoredGameDetailResponse,
     StoredGameListItem,
     StoredGamesListResponse,
+    StoredGamesMetaResponse,
 )
 from app.models.schemas import PlayerColor
 
@@ -90,6 +93,19 @@ async def list_recent_games(
         for game in stored
     ]
     return StoredGamesListResponse(user_id=uid, games=items)
+
+
+@router.get("/meta", response_model=StoredGamesMetaResponse)
+async def get_games_meta(
+    user_id: str = Depends(get_current_user_id),
+) -> StoredGamesMetaResponse:
+    latest = latest_game_for_user(user_id)
+    return StoredGamesMetaResponse(
+        user_id=user_id,
+        total_games=count_games_for_user(user_id),
+        latest_game_id=latest.id if latest else None,
+        latest_game_created_at=latest.created_at if latest else None,
+    )
 
 
 @router.get("/{game_id}", response_model=StoredGameDetailResponse)

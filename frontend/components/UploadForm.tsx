@@ -36,13 +36,13 @@ export default function UploadForm({ onAnalyze, disabled }: UploadFormProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-xl border border-slate-700/60 bg-slate-900/40 p-6 shadow-lg"
+      className="rounded-2xl border border-emerald-800/15 bg-white/85 p-6 shadow-lg shadow-emerald-950/10"
     >
       <fieldset className="border-0 p-0">
-        <legend className="block text-sm font-medium text-slate-200">
+        <legend className="block text-sm font-semibold text-stone-800">
           Which color did you play?
         </legend>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-1 text-sm text-stone-600">
           We only report mistakes for the side you choose.
         </p>
         <div className="mt-3 flex gap-2" role="group" aria-label="Player color">
@@ -56,8 +56,8 @@ export default function UploadForm({ onAnalyze, disabled }: UploadFormProps) {
                 onClick={() => setPlayerColor(value)}
                 className={`flex-1 rounded-lg border px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   selected
-                    ? "border-emerald-500 bg-emerald-500/15 text-emerald-100"
-                    : "border-slate-600 bg-slate-800/50 text-slate-300 hover:border-slate-500"
+                    ? "border-emerald-700 bg-emerald-100 text-emerald-900"
+                    : "border-stone-300 bg-white text-stone-700 hover:border-emerald-500 hover:bg-emerald-50"
                 }`}
               >
                 {label}
@@ -69,11 +69,11 @@ export default function UploadForm({ onAnalyze, disabled }: UploadFormProps) {
 
       <label
         htmlFor="pgn-upload"
-        className="mt-6 block text-sm font-medium text-slate-200"
+        className="mt-6 block text-sm font-semibold text-stone-800"
       >
         Upload a PGN file
       </label>
-      <p className="mt-1 text-sm text-slate-400">
+      <p className="mt-1 text-sm text-stone-600">
         Export a game from Chess.com or Lichess as PGN, then upload it here.
       </p>
 
@@ -85,20 +85,20 @@ export default function UploadForm({ onAnalyze, disabled }: UploadFormProps) {
           accept=".pgn,text/plain"
           onChange={handleFileChange}
           disabled={disabled}
-          className="block w-full text-sm text-slate-300 file:mr-4 file:rounded-lg file:border-0 file:bg-slate-700 file:px-4 file:py-2 file:text-sm file:font-medium file:text-slate-100 hover:file:bg-slate-600 disabled:opacity-50"
+          className="block w-full text-sm text-stone-700 file:mr-4 file:rounded-lg file:border-0 file:bg-emerald-700 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-emerald-600 disabled:opacity-50"
         />
         <button
           type="submit"
           disabled={disabled || !selectedFile}
-          className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+          className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Analyze game
         </button>
       </div>
 
-      {fileName && (
-        <p className="mt-3 text-xs text-slate-500">Selected: {fileName}</p>
-      )}
+      {/* {fileName && (
+        <p className="mt-3 text-xs text-stone-500">Selected: {fileName}</p>
+      )} */}
     </form>
   );
 }

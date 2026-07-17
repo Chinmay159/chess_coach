@@ -63,27 +63,27 @@ export default function StoredGamePage() {
   }, [loadGame]);
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 sm:px-6">
+    <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:px-6">
       <nav className="mb-8 flex items-center justify-between text-sm">
-        <Link href="/" className="text-slate-400 transition hover:text-emerald-400">
+        <Link href="/" className="font-medium text-stone-600 transition hover:text-emerald-800">
           ← Back to analyze
         </Link>
         <Link
           href="/profile"
-          className="text-slate-400 transition hover:text-emerald-400"
+          className="font-medium text-stone-600 transition hover:text-emerald-800"
         >
           Player profile →
         </Link>
       </nav>
 
       <header className="mb-8 text-center">
-        <p className="text-sm font-medium uppercase tracking-wider text-emerald-400">
+        <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
           Saved game
         </p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+        <h1 className="mt-2 text-2xl font-bold tracking-tight text-stone-950 sm:text-3xl">
           {view === "success" ? gameLabel : "Review your mistakes"}
         </h1>
-        <p className="mt-2 text-sm text-slate-400">
+        <p className="mt-2 text-sm text-stone-600">
           Analysis from your archive — same view as a fresh import.
         </p>
       </header>

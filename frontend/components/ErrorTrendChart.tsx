@@ -12,7 +12,7 @@ export default function ErrorTrendChart({ trend }: ErrorTrendChartProps) {
 
   if (!trend || trend.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-700/60 bg-slate-900/40 p-6 text-center text-sm text-slate-500">
+      <div className="rounded-2xl border border-emerald-800/15 bg-white/85 p-6 text-center text-sm text-stone-500 shadow-lg shadow-emerald-950/10">
         Analyze more games to view your progress trend over time.
       </div>
     );
@@ -71,25 +71,25 @@ export default function ErrorTrendChart({ trend }: ErrorTrendChartProps) {
   };
 
   return (
-    <div className="rounded-xl border border-slate-700/60 bg-slate-900/40 p-6">
+    <div className="rounded-2xl border border-emerald-800/15 bg-white/85 p-6 shadow-lg shadow-emerald-950/10">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h3 className="text-lg font-semibold text-slate-100">Error Trends Over Time</h3>
-          <p className="text-xs text-slate-400">Average mistakes per game, grouped by upload day</p>
+          <h3 className="text-lg font-bold text-stone-950">Error Trends Over Time</h3>
+          <p className="text-xs text-stone-500">Average mistakes per game, grouped by upload day</p>
         </div>
         {/* Legend */}
         <div className="flex items-center gap-4 text-xs font-medium">
           <div className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-yellow-400" />
-            <span className="text-slate-300">Inaccuracies</span>
+            <span className="text-stone-700">Inaccuracies</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-orange-400" />
-            <span className="text-slate-300">Mistakes</span>
+            <span className="text-stone-700">Mistakes</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
-            <span className="text-slate-300">Blunders</span>
+            <span className="text-stone-700">Blunders</span>
           </div>
         </div>
       </div>
@@ -115,7 +115,7 @@ export default function ErrorTrendChart({ trend }: ErrorTrendChartProps) {
                   x={paddingLeft - 10}
                   y={y + 4}
                   textAnchor="end"
-                  fill="#94a3b8"
+                  fill="#78716c"
                   className="text-[10px] font-medium"
                 >
                   {val.toFixed(1)}
@@ -143,7 +143,7 @@ export default function ErrorTrendChart({ trend }: ErrorTrendChartProps) {
                 x={getX(index)}
                 y={height - paddingBottom + 20}
                 textAnchor="middle"
-                fill="#64748b"
+                fill="#78716c"
                 className="text-[10px] font-medium"
               >
                 {formatDate(d.date)}
@@ -194,7 +194,7 @@ export default function ErrorTrendChart({ trend }: ErrorTrendChartProps) {
                     y1={paddingTop}
                     x2={x}
                     y2={height - paddingBottom}
-                    stroke="#475569"
+                    stroke="#a8a29e"
                     strokeWidth="1.5"
                     strokeDasharray="2 2"
                   />
@@ -242,7 +242,7 @@ export default function ErrorTrendChart({ trend }: ErrorTrendChartProps) {
         {/* Floating Tooltip */}
         {hoveredIndex !== null && trend[hoveredIndex] && (
           <div
-            className="absolute z-10 rounded-lg border border-slate-700 bg-slate-950/95 p-3 text-xs shadow-xl transition-all duration-100"
+            className="absolute z-10 rounded-xl border border-emerald-800/15 bg-white/95 p-3 text-xs shadow-xl shadow-emerald-950/15 transition-all duration-100"
             style={{
               left: `${Math.max(
                 10,
@@ -254,31 +254,31 @@ export default function ErrorTrendChart({ trend }: ErrorTrendChartProps) {
               top: "-10px",
             }}
           >
-            <p className="font-semibold text-slate-200">
+            <p className="font-semibold text-stone-900">
               {formatDate(trend[hoveredIndex].date)}
             </p>
-            <p className="mt-1 text-slate-400">
+            <p className="mt-1 text-stone-600">
               Games analyzed:{" "}
-              <span className="font-medium text-slate-200">
+              <span className="font-medium text-stone-900">
                 {trend[hoveredIndex].total_games}
               </span>
             </p>
             <div className="mt-2 space-y-1">
               <div className="flex items-center justify-between gap-4">
                 <span className="text-yellow-400">Inaccuracies:</span>
-                <span className="font-semibold text-slate-100">
+                <span className="font-semibold text-stone-900">
                   {trend[hoveredIndex].avg_inaccuracy.toFixed(1)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="text-orange-400">Mistakes:</span>
-                <span className="font-semibold text-slate-100">
+                <span className="font-semibold text-stone-900">
                   {trend[hoveredIndex].avg_mistake.toFixed(1)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="text-rose-500">Blunders:</span>
-                <span className="font-semibold text-slate-100">
+                <span className="font-semibold text-stone-900">
                   {trend[hoveredIndex].avg_blunder.toFixed(1)}
                 </span>
               </div>

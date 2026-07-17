@@ -130,3 +130,20 @@ def count_games_for_user(user_id: str) -> int:
             (user_id.strip(),),
         ).fetchone()
     return int(row["count"]) if row else 0
+
+
+def latest_game_for_user(user_id: str) -> StoredGame | None:
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT id, user_id, pgn_text, player_color, summary_json, issues_json, created_at
+            FROM stored_games
+            WHERE user_id = ?
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+            """,
+            (user_id.strip(),),
+        ).fetchone()
+    if row is None:
+        return None
+    return _rows_to_stored_games([row])[0]

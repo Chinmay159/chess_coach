@@ -1,6 +1,10 @@
 import type { AnalysisResponse, ApiErrorBody, PlayerColor } from "@/types/analysis";
 import type { BehaviorModel } from "@/types/behavior";
-import type { StoredGameDetail, StoredGamesListResponse } from "@/types/games";
+import type {
+  StoredGameDetail,
+  StoredGamesListResponse,
+  StoredGamesMetaResponse,
+} from "@/types/games";
 import type { PlayerProfile } from "@/types/profile";
 import { supabase } from "@/lib/supabase";
 
@@ -20,7 +24,11 @@ async function authHeaders(): Promise<HeadersInit> {
   if (!supabase) {
     throw new Error("Supabase is not configured.");
   }
-  const { data } = await supabase.auth.getSession();
+  const { data, error } = await supabase.auth.refreshSession();
+  if (error) {
+    throw new Error("Please sign in again.");
+  }
+
   const token = data.session?.access_token;
   if (!token) {
     throw new Error("Please sign in again.");
@@ -117,6 +125,25 @@ export async function listRecentGames(): Promise<StoredGamesListResponse> {
   }
 
   return (await response.json()) as StoredGamesListResponse;
+}
+
+export async function getGamesMeta(): Promise<StoredGamesMetaResponse> {
+  const response = await fetch(`${API_BASE}/games/meta`, {
+    headers: await authHeaders(),
+  });
+
+  if (!response.ok) {
+    let message = `Failed to load game metadata (${response.status})`;
+    try {
+      const body = (await response.json()) as ApiErrorBody;
+      message = formatApiError(body, response.status);
+    } catch {
+      // keep generic message
+    }
+    throw new Error(message);
+  }
+
+  return (await response.json()) as StoredGamesMetaResponse;
 }
 
 export async function getStoredGame(

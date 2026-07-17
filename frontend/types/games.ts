@@ -16,6 +16,13 @@ export interface StoredGamesListResponse {
   games: StoredGameListItem[];
 }
 
+export interface StoredGamesMetaResponse {
+  user_id: string;
+  total_games: number;
+  latest_game_id: number | null;
+  latest_game_created_at: string | null;
+}
+
 export interface StoredGameDetail extends AnalysisResponse {
   id: number;
   player_color: PlayerColor;

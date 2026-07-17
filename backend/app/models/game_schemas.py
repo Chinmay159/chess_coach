@@ -2,6 +2,8 @@ from typing import Optional
 
 from pydantic import BaseModel
 
+from typing import Optional
+
 from app.models.schemas import GameSummary, MoveIssue, PlayerColor
 
 
@@ -21,6 +23,13 @@ class StoredGameListItem(BaseModel):
 class StoredGamesListResponse(BaseModel):
     user_id: str
     games: list[StoredGameListItem]
+
+
+class StoredGamesMetaResponse(BaseModel):
+    user_id: str
+    total_games: int
+    latest_game_id: Optional[int] = None
+    latest_game_created_at: Optional[str] = None
 
 
 class StoredGameDetailResponse(BaseModel):
