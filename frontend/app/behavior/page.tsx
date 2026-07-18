@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import BehaviorDashboard from "@/components/BehaviorDashboard";
@@ -26,6 +25,7 @@ export default function BehaviorPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [metaReady, setMetaReady] = useState(false);
   const [cacheMeta, setCacheMeta] = useState<ViewCacheMeta | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
     const userId = user?.id;
@@ -37,6 +37,7 @@ export default function BehaviorPage() {
       return;
     }
 
+    let cancelled = false;
     const cacheKey = `chess-coach:behavior:${userId}`;
     const cached = readCachedView<BehaviorModel>(cacheKey);
     if (cached) {
@@ -45,8 +46,37 @@ export default function BehaviorPage() {
       setCacheMeta(cached.meta);
     }
 
+    async function refreshBehavior(nextMeta: ViewCacheMeta) {
+      setView("loading");
+      setErrorMessage("");
+      try {
+        const data = await analyzeBehavior();
+        if (cancelled) {
+          return;
+        }
+        setCacheMeta(nextMeta);
+        setModel(data);
+        writeCachedView(cacheKey, {
+          meta: nextMeta,
+          data,
+        });
+        setView("success");
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+        setErrorMessage(
+          error instanceof Error ? error.message : "Behavior analysis failed.",
+        );
+        setView("error");
+      }
+    }
+
     getGamesMeta()
       .then((meta) => {
+        if (cancelled) {
+          return;
+        }
         const nextMeta: ViewCacheMeta = {
           total_games: meta.total_games,
           latest_game_id: meta.latest_game_id,
@@ -60,10 +90,13 @@ export default function BehaviorPage() {
         } else {
           clearCachedView(cacheKey);
           setModel(null);
-          setView("idle");
+          void refreshBehavior(nextMeta);
         }
       })
       .catch(() => {
+        if (cancelled) {
+          return;
+        }
         if (cached) {
           setModel(cached.data);
           setView("success");
@@ -73,89 +106,34 @@ export default function BehaviorPage() {
         }
       })
       .finally(() => {
-        setMetaReady(true);
+        if (!cancelled) {
+          setMetaReady(true);
+        }
       });
-  }, [user?.id]);
-
-  const handleAnalyze = useCallback(async () => {
-    const id = user?.id;
-    if (!id) {
-      setErrorMessage("Sign in to analyze your play style.");
-      setView("error");
-      return;
-    }
-    setView("loading");
-    setErrorMessage("");
-
-    try {
-      const data = await analyzeBehavior();
-      const meta = await getGamesMeta();
-      const nextMeta: ViewCacheMeta = {
-        total_games: meta.total_games,
-        latest_game_id: meta.latest_game_id,
-        latest_game_created_at: meta.latest_game_created_at,
-      };
-      setCacheMeta(nextMeta);
-      setModel(data);
-      writeCachedView(`chess-coach:behavior:${id}`, {
-        meta: nextMeta,
-        data,
-      });
-      setView("success");
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Behavior analysis failed.";
-      setErrorMessage(message);
-      setView("error");
-    }
-  }, [user?.id]);
+    return () => {
+      cancelled = true;
+    };
+  }, [retryKey, user?.id]);
 
   const handleRetry = useCallback(() => {
-    setView("idle");
+    setRetryKey((key) => key + 1);
     setErrorMessage("");
   }, []);
 
   return (
-    <main className="mx-auto min-h-screen max-w-4xl px-4 py-10 sm:px-6">
-      <nav className="mb-8 flex items-center justify-between text-sm">
-        <Link href="/" className="font-medium text-stone-600 transition hover:text-emerald-800">
-          ← Analyze games
-        </Link>
-        <Link
-          href="/profile"
-          className="font-medium text-stone-600 transition hover:text-emerald-800"
-        >
-          Player profile →
-        </Link>
-      </nav>
-
-      <header className="mb-10 text-center">
-        <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
-          Chess Coach
+    <main className="page-shell">
+      <header className="mb-8">
+        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
+          Play Style
         </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-stone-950 sm:text-4xl">
+        <h1 className="font-display mt-2 text-4xl font-bold text-[var(--primary)]">
           Play style & behavior
         </h1>
-        <p className="mx-auto mt-3 max-w-lg text-stone-600">
-          Rule-based patterns that explain why mistakes happen — tactics, strategy,
+        <p className="mt-3 max-w-2xl text-[var(--on-surface-variant)]">
+          Rule-based patterns that explain why mistakes happen across tactics, strategy,
           and decision-making across your stored games.
         </p>
       </header>
-
-      {view !== "success" && (
-        <div className="space-y-6">
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={handleAnalyze}
-              disabled={view === "loading"}
-              className="rounded-lg bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Analyze My Play Style
-            </button>
-          </div>
-        </div>
-      )}
 
       <div className="mt-8">
         {view === "loading" && <LoadingState />}
@@ -164,10 +142,10 @@ export default function BehaviorPage() {
         )}
         {view === "success" && model && <BehaviorDashboard model={model} />}
         {view === "idle" && metaReady && (
-          <p className="rounded-2xl border border-emerald-800/15 bg-white/80 px-6 py-8 text-center text-sm text-stone-600 shadow-sm">
+          <p className="premium-panel rounded-2xl px-6 py-8 text-sm text-[var(--on-surface-variant)]">
             {cacheMeta
-              ? "Your play style will stay here until another game is added."
-              : "Save games while signed in on the home page, then analyze your behavioral patterns here."}
+              ? "Your play style is up to date."
+              : "Save games while signed in on the home page to build your play style."}
           </p>
         )}
       </div>

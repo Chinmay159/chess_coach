@@ -31,7 +31,14 @@ CREATE TABLE IF NOT EXISTS behavior_cache (
 
 
 def get_db_path() -> Path:
-    return Path(settings.database_path)
+    path = Path(settings.database_path)
+    if path.is_absolute():
+        return path
+
+    # Resolve relative paths from the backend package so the app uses the same
+    # database file no matter where the process is launched from.
+    backend_root = Path(__file__).resolve().parents[2]
+    return backend_root / path
 
 
 def connect() -> sqlite3.Connection:

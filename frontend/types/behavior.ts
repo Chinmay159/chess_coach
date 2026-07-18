@@ -10,6 +10,29 @@ export interface TacticalPatterns {
   fork_related_blunders: number;
 }
 
+export interface TacticalMotifRates {
+  fork: number;
+  pin: number;
+  skewer: number;
+  double_attack: number;
+  discovered_attack: number;
+  discovered_check: number;
+  double_check: number;
+  deflection: number;
+  decoy_attraction: number;
+  removal_of_defender: number;
+  overloading: number;
+  interference: number;
+  clearance: number;
+  zwischenzug: number;
+  trapped_piece: number;
+  hanging_piece: number;
+  back_rank_tactic: number;
+  mating_net: number;
+  promotion_tactic: number;
+  sacrifice: number;
+}
+
 export interface StrategicPatterns {
   development_delay_rate: number;
   king_safety_issues: number;
@@ -29,6 +52,7 @@ export interface DecisionProfile {
 export interface BehaviorModel {
   total_games: number;
   tactical_patterns: TacticalPatterns;
+  tactical_motif_rates: TacticalMotifRates;
   strategic_patterns: StrategicPatterns;
   conversion_issues: ConversionIssues;
   decision_profile: DecisionProfile;

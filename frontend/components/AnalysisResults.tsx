@@ -17,24 +17,25 @@ const CATEGORY_STYLES: Record<
 > = {
   inaccuracy: {
     label: "Inaccuracy",
-    badge: "bg-amber-100 text-amber-800 ring-amber-300",
-    row: "border-amber-300 bg-amber-50/70",
+    badge: "border border-yellow-400 bg-[var(--surface-container)] text-yellow-500 ring-1 ring-inset ring-yellow-400",
+    row: "border-yellow-400 bg-[var(--surface-container-lowest)]",
   },
   mistake: {
     label: "Mistake",
-    badge: "bg-orange-100 text-orange-800 ring-orange-300",
-    row: "border-orange-300 bg-orange-50/70",
+    badge: "border border-orange-400 bg-[var(--surface-container)] text-orange-500 ring-1 ring-inset ring-orange-400",
+    row: "border-orange-400 bg-[var(--surface-container-lowest)]",
   },
   blunder: {
     label: "Blunder",
-    badge: "bg-red-100 text-red-800 ring-red-300",
-    row: "border-red-300 bg-red-50/70",
+    badge: "border border-[var(--blunder-red)] bg-[var(--surface-container)] text-[var(--blunder-red)] ring-1 ring-inset ring-[var(--blunder-red)]",
+    row: "border-[var(--blunder-red)] bg-[var(--surface-container-lowest)]",
   },
 };
 
-function formatCp(cp: number): string {
-  const pawns = (cp / 100).toFixed(2);
-  return cp >= 0 ? `+${pawns}` : pawns;
+function formatCp(cp: number, playerColor: PlayerColor): string {
+  const displayCp = playerColor === "black" ? -cp : cp;
+  const pawns = (displayCp / 100).toFixed(2);
+  return displayCp >= 0 ? `+${pawns}` : pawns;
 }
 
 function moveLabel(issue: MoveIssue): string {
@@ -47,46 +48,77 @@ function highlightMoveLabel(highlight: MoveHighlight): string {
   return `${highlight.move_number}${suffix}`;
 }
 
-function HighlightCard({ highlight }: { highlight: MoveHighlight }) {
+function tacticLabel(tag: string): string {
+  if (tag === "pin") {
+    return "Pin";
+  }
+  if (tag === "missed_fork") {
+    return "Missed Fork";
+  }
+  if (tag === "missed_skewer") {
+    return "Missed Skewer";
+  }
+  if (tag === "hanging_piece") {
+    return "Hanging Piece";
+  }
+  if (tag === "hung_piece") {
+    return "Hung Piece";
+  }
+  if (tag === "back_rank_tactic") {
+    return "Back-Rank Mate";
+  }
+  return tag
+    .split("_")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function HighlightCard({
+  highlight,
+  playerColor,
+}: {
+  highlight: MoveHighlight;
+  playerColor: PlayerColor;
+}) {
   return (
-    <article className="rounded-2xl border border-sky-300 bg-sky-50/80 p-4 shadow-sm shadow-sky-900/10">
+    <article className="premium-panel rounded-2xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
-          <span className="font-mono text-sm text-stone-500">
+          <span className="font-mono text-sm text-[var(--on-surface-variant)]">
             Move {highlightMoveLabel(highlight)}
           </span>
-          <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-inset ring-sky-300">
+          <span className="rounded-full bg-[var(--secondary-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--primary)] ring-1 ring-inset ring-[var(--outline-variant)]">
             Spectacular
           </span>
         </div>
-        <span className="text-sm font-semibold text-sky-800">
+        <span className="text-sm font-semibold text-[var(--primary)]">
           {highlight.sacrifice_cp} cp sacrifice
         </span>
       </div>
 
       <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
         <div>
-          <dt className="text-stone-500">You played</dt>
-          <dd className="font-mono font-semibold text-stone-900">
+          <dt className="text-[var(--on-surface-variant)]">You played</dt>
+          <dd className="font-mono font-semibold text-[var(--on-surface)]">
             {highlight.player_move}
           </dd>
         </div>
         <div>
-          <dt className="text-stone-500">Engine choice</dt>
-          <dd className="font-mono font-semibold text-sky-800">
+          <dt className="text-[var(--on-surface-variant)]">Engine choice</dt>
+          <dd className="font-mono font-semibold text-[var(--primary)]">
             {highlight.best_move}
           </dd>
         </div>
         <div>
-          <dt className="text-stone-500">Eval before</dt>
-          <dd className="font-mono text-stone-800">
-            {formatCp(highlight.eval_before_cp)}
+          <dt className="text-[var(--on-surface-variant)]">Eval before</dt>
+          <dd className="font-mono text-[var(--on-surface)]">
+            {formatCp(highlight.eval_before_cp, playerColor)}
           </dd>
         </div>
         <div>
-          <dt className="text-stone-500">Eval after</dt>
-          <dd className="font-mono text-stone-800">
-            {formatCp(highlight.eval_after_played_cp)}
+          <dt className="text-[var(--on-surface-variant)]">Eval after</dt>
+          <dd className="font-mono text-[var(--on-surface)]">
+            {formatCp(highlight.eval_after_played_cp, playerColor)}
           </dd>
         </div>
       </dl>
@@ -95,16 +127,17 @@ function HighlightCard({ highlight }: { highlight: MoveHighlight }) {
   );
 }
 
-function IssueCard({ issue }: { issue: MoveIssue }) {
+function IssueCard({ issue, playerColor }: { issue: MoveIssue; playerColor: PlayerColor }) {
   const style = CATEGORY_STYLES[issue.category];
+  const tacticalTags = issue.tactical_tags ?? [];
 
   return (
     <article
       className={`rounded-2xl border p-4 shadow-sm ${style.row}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <span className="font-mono text-sm text-stone-500">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="font-mono text-sm text-[var(--on-surface-variant)]">
             Move {moveLabel(issue)}
           </span>
           <span
@@ -112,33 +145,42 @@ function IssueCard({ issue }: { issue: MoveIssue }) {
           >
             {style.label}
           </span>
+          {tacticalTags.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {tacticalTags.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-full border border-[var(--primary)] bg-[var(--secondary-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--primary)]"
+                >
+                  {tacticLabel(tag)}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
-        <span className="text-sm font-semibold text-red-700">
-          −{issue.centipawn_loss} cp
-        </span>
       </div>
 
       <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
         <div>
-          <dt className="text-stone-500">You played</dt>
-          <dd className="font-mono font-semibold text-stone-900">{issue.player_move}</dd>
+          <dt className="text-[var(--on-surface-variant)]">You played</dt>
+          <dd className="font-mono font-semibold text-[var(--on-surface)]">{issue.player_move}</dd>
         </div>
         <div>
-          <dt className="text-stone-500">Best move</dt>
-          <dd className="font-mono font-semibold text-emerald-800">{issue.best_move}</dd>
+          <dt className="text-[var(--on-surface-variant)]">Best move</dt>
+          <dd className="font-mono font-semibold text-[var(--primary)]">{issue.best_move}</dd>
         </div>
         <div>
-          <dt className="text-stone-500">Eval before</dt>
-          <dd className="font-mono text-stone-800">{formatCp(issue.eval_before_cp)}</dd>
+          <dt className="text-[var(--on-surface-variant)]">Eval before</dt>
+          <dd className="font-mono text-[var(--on-surface)]">{formatCp(issue.eval_before_cp, playerColor)}</dd>
         </div>
         <div>
-          <dt className="text-stone-500">Eval after</dt>
-          <dd className="font-mono text-stone-800">{formatCp(issue.eval_after_played_cp)}</dd>
+          <dt className="text-[var(--on-surface-variant)]">Eval after</dt>
+          <dd className="font-mono text-[var(--on-surface)]">{formatCp(issue.eval_after_played_cp, playerColor)}</dd>
         </div>
       </dl>
 
-      {issue.missed_mate && issue.note && (
-        <p className="mt-4 rounded-xl border border-red-300 bg-red-100 px-4 py-3 text-sm font-medium text-red-900">
+      {issue.note && (
+        <p className="mt-4 rounded-xl border border-[var(--blunder-red)] bg-[var(--surface-container)] px-4 py-3 text-sm font-medium text-[var(--on-surface)]">
           {issue.note}
         </p>
       )}
@@ -160,42 +202,42 @@ export default function AnalysisResults({ data, playerColor }: AnalysisResultsPr
 
   return (
     <section className="space-y-6">
-      <header className="rounded-2xl border border-emerald-800/15 bg-white/85 p-6 shadow-lg shadow-emerald-950/10">
-        <h2 className="text-lg font-semibold text-stone-950">Game summary</h2>
-        <p className="mt-1 text-sm text-stone-600">
-          Your mistakes as <span className="capitalize text-stone-900">{colorLabel}</span>
+      <header className="premium-panel rounded-2xl p-6">
+        <h2 className="text-lg font-semibold text-[var(--on-surface)]">Game summary</h2>
+        <p className="mt-1 text-sm text-[var(--on-surface-variant)]">
+          Your mistakes as <span className="capitalize text-[var(--on-surface)]">{colorLabel}</span>
         </p>
-        <p className="mt-2 text-stone-700">
-          <span className="font-semibold text-stone-950">{summary.white}</span> vs{" "}
-          <span className="font-semibold text-stone-950">{summary.black}</span>
+        <p className="mt-2 text-[var(--on-surface-variant)]">
+          <span className="font-semibold text-[var(--on-surface)]">{summary.white}</span> vs{" "}
+          <span className="font-semibold text-[var(--on-surface)]">{summary.black}</span>
           {summary.result && (
-            <span className="ml-2 text-stone-500">· {summary.result}</span>
+            <span className="ml-2 text-[var(--on-surface-variant)]">· {summary.result}</span>
           )}
         </p>
         {summary.event && (
-          <p className="mt-1 text-sm text-stone-500">{summary.event}</p>
+          <p className="mt-1 text-sm text-[var(--on-surface-variant)]">{summary.event}</p>
         )}
         <div className="mt-4 flex flex-wrap gap-4 text-sm">
           {highlights.length > 0 && (
-            <span className="font-medium text-sky-700">
+            <span className="font-medium text-[var(--primary)]">
               {highlights.length} spectacular
             </span>
           )}
-          <span className="font-medium text-amber-700">{counts.inaccuracy} inaccuracies</span>
-          <span className="font-medium text-orange-700">{counts.mistake} mistakes</span>
-          <span className="font-medium text-red-700">{counts.blunder} blunders</span>
+          <span className="font-medium text-[var(--secondary)]">{counts.inaccuracy} inaccuracies</span>
+          <span className="font-medium text-[var(--secondary)]">{counts.mistake} mistakes</span>
+          <span className="font-medium text-[var(--blunder-red)]">{counts.blunder} blunders</span>
         </div>
       </header>
 
       {highlights.length > 0 && (
         <section className="space-y-3">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-sky-800">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-[var(--primary)]">
             Spectacular moves
           </h3>
           <ul className="space-y-3">
             {highlights.map((highlight) => (
               <li key={`${highlight.ply}-${highlight.player_move}`}>
-                <HighlightCard highlight={highlight} />
+                <HighlightCard highlight={highlight} playerColor={playerColor} />
               </li>
             ))}
           </ul>
@@ -203,14 +245,14 @@ export default function AnalysisResults({ data, playerColor }: AnalysisResultsPr
       )}
 
       {issues.length === 0 ? (
-        <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-6 py-8 text-center text-emerald-900 shadow-sm">
+        <p className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-6 py-8 text-center text-[var(--on-surface)] shadow-sm">
           No inaccuracies, mistakes, or blunders for {colorLabel} at the current depth.
         </p>
       ) : (
         <ul className="space-y-3">
           {issues.map((issue) => (
             <li key={`${issue.ply}-${issue.player_move}`}>
-              <IssueCard issue={issue} />
+              <IssueCard issue={issue} playerColor={playerColor} />
             </li>
           ))}
         </ul>

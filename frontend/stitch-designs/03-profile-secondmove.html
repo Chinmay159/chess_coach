@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SecondMove | Player Profile</title>
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Hanken+Grotesk:wght@600;700&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@100..900&family=Inter:wght@100..900&display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "on-error-container": "#93000a",
+                    "on-error": "#ffffff",
+                    "primary": "#154212",
+                    "surface": "#fef8f3",
+                    "background": "#fef8f3",
+                    "surface-bright": "#fef8f3",
+                    "outline": "#72796e",
+                    "draw-gray": "#9E9E9E",
+                    "win-sage": "#81C784",
+                    "inverse-primary": "#a1d494",
+                    "inverse-surface": "#32302d",
+                    "on-secondary-fixed-variant": "#3b4951",
+                    "on-tertiary-container": "#c2c2bf",
+                    "on-surface": "#1d1b19",
+                    "surface-tint": "#3b6934",
+                    "tertiary-fixed-dim": "#c7c7c3",
+                    "on-background": "#1d1b19",
+                    "surface-cream": "#F9F7F2",
+                    "on-secondary-container": "#56656e",
+                    "secondary-fixed-dim": "#bac9d3",
+                    "secondary-container": "#d3e2ed",
+                    "on-tertiary": "#ffffff",
+                    "on-primary": "#ffffff",
+                    "on-primary-container": "#9dd090",
+                    "surface-container-highest": "#e7e2dd",
+                    "surface-variant": "#e7e2dd",
+                    "outline-variant": "#c2c9bb",
+                    "on-secondary-fixed": "#0f1d25",
+                    "on-tertiary-fixed": "#1b1c1a",
+                    "on-primary-fixed-variant": "#23501e",
+                    "surface-container-high": "#ede7e2",
+                    "on-tertiary-fixed-variant": "#464744",
+                    "on-secondary": "#ffffff",
+                    "on-surface-variant": "#42493e",
+                    "tertiary-container": "#4f504d",
+                    "primary-fixed-dim": "#a1d494",
+                    "on-primary-fixed": "#002201",
+                    "primary-container": "#2d5a27",
+                    "tertiary": "#383937",
+                    "surface-container-low": "#f8f3ee",
+                    "primary-fixed": "#bcf0ae",
+                    "surface-container-lowest": "#ffffff",
+                    "tertiary-fixed": "#e3e2df",
+                    "secondary": "#526069",
+                    "error-container": "#ffdad6",
+                    "blunder-red": "#EF5350",
+                    "surface-dim": "#ded9d4",
+                    "error": "#ba1a1a",
+                    "secondary-fixed": "#d6e5ef",
+                    "inverse-on-surface": "#f5f0eb",
+                    "surface-container": "#f2ede8"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "spacing": {
+                    "margin-desktop": "48px",
+                    "unit": "4px",
+                    "gutter": "24px",
+                    "margin-mobile": "16px",
+                    "container-max": "1280px"
+            },
+            "fontFamily": {
+                    "label-lg": ["Inter"],
+                    "display-lg": ["Hanken Grotesk"],
+                    "body-sm": ["Inter"],
+                    "body-lg": ["Inter"],
+                    "headline-lg": ["Hanken Grotesk"],
+                    "label-sm": ["Inter"],
+                    "body-md": ["Inter"],
+                    "headline-md": ["Hanken Grotesk"],
+                    "headline-lg-mobile": ["Hanken Grotesk"]
+            },
+            "fontSize": {
+                    "label-lg": ["14px", {"lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600"}],
+                    "display-lg": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                    "body-sm": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                    "body-lg": ["18px", {"lineHeight": "28px", "fontWeight": "400"}],
+                    "headline-lg": ["32px", {"lineHeight": "40px", "fontWeight": "600"}],
+                    "label-sm": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "500"}],
+                    "body-md": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                    "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                    "headline-lg-mobile": ["24px", {"lineHeight": "32px", "fontWeight": "600"}]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #FDFCF8; /* Manual override from Style Guidance Base Level 0 */
+            scroll-behavior: smooth;
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .premium-card {
+            background-color: #FFFFFF;
+            box-shadow: 0 4px 20px rgba(45, 90, 39, 0.05);
+            border: 1px solid #EAE7DE;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .premium-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(45, 90, 39, 0.08);
+        }
+        .stat-accent {
+            background: linear-gradient(135deg, #154212 0%, #3b6934 100%);
+        }
+    </style>
+</head>
+<body class="flex min-h-screen text-on-surface font-body-md overflow-x-hidden">
+<!-- SideNavBar (Hidden on Mobile) -->
+<aside class="hidden md:flex flex-col h-screen p-4 gap-2 bg-surface-container-low border-r border-outline-variant fixed left-0 w-64 z-50">
+<div class="flex items-center gap-3 px-3 py-6">
+<div class="w-10 h-10 rounded-lg bg-primary flex items-center justify-center text-white">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">strategy</span>
+</div>
+<div>
+<h1 class="font-headline-md text-headline-md font-bold text-primary">SecondMove</h1>
+<p class="text-[10px] uppercase tracking-widest text-on-surface-variant font-bold">Premium Analytics</p>
+</div>
+</div>
+<nav class="flex flex-col gap-1 mt-4">
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high transition-all rounded-lg font-medium group" href="#">
+<span class="material-symbols-outlined group-hover:text-primary">analytics</span>
+<span class="font-label-lg text-label-lg">Analyze</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high transition-all rounded-lg font-medium group" href="#">
+<span class="material-symbols-outlined group-hover:text-primary">sports_esports</span>
+<span class="font-label-lg text-label-lg">My Games</span>
+</a>
+<!-- Active State -->
+<a class="flex items-center gap-3 px-4 py-3 bg-secondary-container text-primary rounded-lg font-bold scale-95 transition-transform" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">person</span>
+<span class="font-label-lg text-label-lg">Profile</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high transition-all rounded-lg font-medium group" href="#">
+<span class="material-symbols-outlined group-hover:text-primary">psychology</span>
+<span class="font-label-lg text-label-lg">Play Style</span>
+</a>
+</nav>
+<div class="mt-auto pt-4 border-t border-outline-variant flex flex-col gap-1">
+<button class="w-full bg-primary text-white font-bold py-3 px-4 rounded-lg flex items-center justify-center gap-2 mb-4 hover:opacity-90 active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[20px]">add_circle</span>
+                New Analysis
+            </button>
+<a class="flex items-center gap-3 px-4 py-2 text-on-surface-variant hover:bg-surface-container-high transition-all rounded-lg" href="#">
+<span class="material-symbols-outlined">help</span>
+<span class="font-label-lg text-label-lg">Help</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-2 text-on-surface-variant hover:bg-surface-container-high transition-all rounded-lg" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span class="font-label-lg text-label-lg">Settings</span>
+</a>
+</div>
+</aside>
+<!-- Main Content Canvas -->
+<main class="flex-1 md:ml-64 bg-background min-h-screen pb-16">
+<!-- TopAppBar (Sticky Mobile & Desktop) -->
+<header class="flex justify-between items-center w-full px-4 md:px-margin-desktop h-16 sticky top-0 z-40 bg-surface shadow-sm">
+<div class="flex items-center gap-4">
+<button class="md:hidden p-2">
+<span class="material-symbols-outlined">menu</span>
+</button>
+<div class="hidden md:flex bg-surface-container border border-outline-variant rounded-full px-4 py-1.5 items-center gap-2 w-64">
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]">search</span>
+<input class="bg-transparent border-none focus:ring-0 text-body-sm w-full" placeholder="Search games..." type="text"/>
+</div>
+</div>
+<div class="flex items-center gap-3 md:gap-6">
+<button class="text-on-surface-variant hover:text-primary transition-colors relative">
+<span class="material-symbols-outlined">notifications</span>
+<span class="absolute top-0 right-0 w-2 h-2 bg-blunder-red rounded-full"></span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined">settings</span>
+</button>
+<div class="w-8 h-8 md:w-10 md:h-10 rounded-full overflow-hidden border-2 border-primary-container">
+<img class="w-full h-full object-cover" data-alt="A professional profile headshot of a focused grandmaster chess player in a brightly lit, minimalist corporate office environment. The person wears a modern dark green sweater, reflecting the brand's primary color. The background features soft bokeh of wooden chess pieces and large windows letting in airy, natural morning light." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDsOSaNuJhsqs28_8pAeYJYRFjscmodUs_UaBqqBV7efmueuA2f9BGl9nAUc52MCNfFS-iFAgUNSJ-a2dSPzCf_haU4DRN_9uDsq15B3GYblK2-MF9smmRq2UjvBZBZH-P1kmSD-4K0b9wBEz3HBWVGRYAnk1TctIhDZ-Dkbu1XrmubXw44IqKAxQOsjX6yTCEUXp9wKnIzmzd4eyG5l8CWwt2XMuK-FeTC2qQDp9CeU59-4TtivED5dmtXKbgzUWajryZuDMsGGdA"/>
+</div>
+</div>
+</header>
+<!-- Profile Canvas -->
+<div class="max-w-container-max mx-auto px-4 md:px-margin-desktop py-8">
+<!-- Profile Header -->
+<section class="mb-10 flex flex-col md:flex-row items-center md:items-end gap-6">
+<div class="relative">
+<div class="w-32 h-32 md:w-40 md:h-40 rounded-3xl overflow-hidden shadow-xl ring-4 ring-white">
+<img class="w-full h-full object-cover" data-alt="A close-up portrait of a professional chess player, their expression reflecting calm intelligence and strategic depth. They are set against a soft, creamy background consistent with the SecondMove visual identity. The lighting is soft and flattering, emphasizing a clean, high-end minimalist aesthetic with subtle shadows." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAOdq8iuwokFKJO4EunYYVZLnWZssn9RJ2HU3UnqwvazF-n0lvrRGilekn5IAZh-2vuVzJuAD_vuCrS7V0K8IYQThWK8yHgGDIOKff2hxy_hQbgsrIL0M-kWik3FGKpr9_6Squtc_7wq-i46y6n4Xnnr_AjEo4WGVT_wnQ5YFJ6vYmXUE20-k8jep18XY_SILBsVjdCYr_UyHuMtXOfCRuPJ9utfGwkfWam1QTrZQ1ayRxT-k3_6KRwJoK_JM7wdcUo77EaGQGqh8o"/>
+</div>
+<div class="absolute -bottom-2 -right-2 bg-win-sage text-primary p-2 rounded-xl shadow-lg border-2 border-white">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">verified</span>
+</div>
+</div>
+<div class="text-center md:text-left flex-1">
+<div class="flex flex-col md:flex-row md:items-center gap-2 mb-2">
+<h2 class="font-headline-lg text-headline-lg font-bold text-on-surface">Magnus_Alpha</h2>
+<span class="inline-flex items-center px-3 py-1 bg-secondary-container text-primary rounded-full text-label-sm font-bold w-fit mx-auto md:mx-0">
+                            ELITE RANK
+                        </span>
+</div>
+<p class="text-on-surface-variant flex items-center justify-center md:justify-start gap-2">
+<span class="material-symbols-outlined text-[18px]">calendar_today</span>
+<span class="font-body-md text-body-md">Member since October 2023</span>
+</p>
+</div>
+<div class="flex gap-3">
+<button class="bg-primary text-white font-bold py-2.5 px-6 rounded-lg hover:opacity-90 transition-all flex items-center gap-2">
+<span class="material-symbols-outlined text-[20px]">edit</span>
+                        Edit Profile
+                    </button>
+<button class="bg-surface-cream border border-outline-variant text-on-surface font-bold py-2.5 px-4 rounded-lg hover:bg-surface-container-high transition-all">
+<span class="material-symbols-outlined">share</span>
+</button>
+</div>
+</section>
+<!-- Dashboard Bento Grid -->
+<section class="grid grid-cols-1 md:grid-cols-12 gap-gutter mb-12">
+<!-- Card 1: Main Stats (6 cols) -->
+<div class="md:col-span-7 premium-card rounded-2xl p-6 flex flex-col justify-between">
+<div class="flex justify-between items-start mb-8">
+<div>
+<h3 class="font-headline-md text-headline-md font-bold text-primary">Performance Stats</h3>
+<p class="text-on-surface-variant font-body-sm">Overview of your strategic mastery</p>
+</div>
+<div class="bg-primary-container/10 p-2 rounded-lg">
+<span class="material-symbols-outlined text-primary">monitoring</span>
+</div>
+</div>
+<div class="grid grid-cols-3 gap-4">
+<div class="text-center p-4 bg-surface-cream rounded-xl border border-outline-variant/30">
+<p class="text-on-surface-variant font-label-sm mb-1 uppercase tracking-wider">Win Rate</p>
+<p class="font-display-lg text-[32px] text-primary">64.2%</p>
+<div class="h-1 w-full bg-outline-variant/30 mt-3 rounded-full overflow-hidden">
+<div class="h-full bg-win-sage w-[64%]"></div>
+</div>
+</div>
+<div class="text-center p-4 bg-surface-cream rounded-xl border border-outline-variant/30">
+<p class="text-on-surface-variant font-label-sm mb-1 uppercase tracking-wider">Avg Accuracy</p>
+<p class="font-display-lg text-[32px] text-primary">82.1</p>
+<div class="h-1 w-full bg-outline-variant/30 mt-3 rounded-full overflow-hidden">
+<div class="h-full bg-primary w-[82%]"></div>
+</div>
+</div>
+<div class="text-center p-4 bg-surface-cream rounded-xl border border-outline-variant/30">
+<p class="text-on-surface-variant font-label-sm mb-1 uppercase tracking-wider">Total Games</p>
+<p class="font-display-lg text-[32px] text-primary">1,428</p>
+<p class="text-[10px] text-win-sage font-bold mt-2">+12 this week</p>
+</div>
+</div>
+</div>
+<!-- Card 2: Spectacular Moves (5 cols) -->
+<div class="md:col-span-5 relative group overflow-hidden premium-card rounded-2xl border-2 border-[#D4AF37]/30 bg-gradient-to-br from-white to-[#FDF9F0]">
+<div class="absolute top-0 right-0 p-4 opacity-10">
+<span class="material-symbols-outlined text-[120px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</div>
+<div class="p-6 relative z-10 h-full flex flex-col">
+<div class="flex items-center gap-3 mb-6">
+<span class="material-symbols-outlined text-[#D4AF37]" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+<h3 class="font-headline-md text-headline-md font-bold text-[#8B6B10]">Spectacular Moves</h3>
+</div>
+<div class="flex-1 space-y-4">
+<div class="flex items-center justify-between p-3 bg-white rounded-xl shadow-sm border border-[#D4AF37]/20">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-full bg-gradient-to-br from-[#FFD700] to-[#DAA520] flex items-center justify-center text-white font-bold">!!</div>
+<div>
+<p class="font-label-lg text-label-lg">Brilliant Sacrifice</p>
+<p class="text-[10px] text-on-surface-variant uppercase">Vs. ChessMaster99</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant">chevron_right</span>
+</div>
+<div class="flex items-center justify-between p-3 bg-white rounded-xl shadow-sm border border-[#D4AF37]/20 opacity-80">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-full bg-win-sage flex items-center justify-center text-white">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">bolt</span>
+</div>
+<div>
+<p class="font-label-lg text-label-lg">Great Defense</p>
+<p class="text-[10px] text-on-surface-variant uppercase">Endgame Mastery</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant">chevron_right</span>
+</div>
+</div>
+<button class="mt-6 w-full py-2 border border-[#D4AF37] text-[#8B6B10] rounded-lg font-bold text-label-lg hover:bg-[#D4AF37]/10 transition-colors">
+                            View All Brilliances
+                        </button>
+</div>
+</div>
+<!-- Card 3: Blank Metric Placeholder (12 cols) -->
+<div class="md:col-span-12 premium-card rounded-2xl p-8 border-dashed border-2 flex flex-col items-center justify-center text-center opacity-60 min-h-[160px]">
+<div class="bg-surface-container rounded-full p-4 mb-2">
+<span class="material-symbols-outlined text-on-surface-variant text-[32px]">add_chart</span>
+</div>
+<p class="font-headline-md text-headline-md text-on-surface-variant">Future Insights Arriving Soon</p>
+<p class="font-body-sm text-on-surface-variant max-w-md">Our engine is training on your latest games to provide advanced heatmap and positional analysis modules.</p>
+</div>
+</section>
+<!-- Recent Activity Section -->
+<section class="max-w-4xl">
+<div class="flex justify-between items-end mb-6">
+<div>
+<h3 class="font-headline-md text-headline-md font-bold text-on-surface">Recent Activity</h3>
+<p class="text-on-surface-variant font-body-sm">Your latest matches and performance trends</p>
+</div>
+<a class="text-primary font-bold text-label-lg flex items-center gap-1 hover:underline group" href="#">
+                        See all games
+                        <span class="material-symbols-outlined text-[18px] group-hover:translate-x-1 transition-transform">arrow_forward</span>
+</a>
+</div>
+<div class="space-y-3">
+<!-- Activity Item 1 -->
+<div class="premium-card p-4 rounded-xl flex items-center justify-between hover:scale-[1.01] transition-transform cursor-pointer">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 bg-win-sage/20 text-primary flex items-center justify-center rounded-lg">
+<span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">emoji_events</span>
+</div>
+<div>
+<h4 class="font-label-lg text-label-lg text-on-surface">Victory against Elo_Shadow</h4>
+<p class="text-body-sm text-on-surface-variant">32 Moves • Italian Game: Giuoco Piano</p>
+</div>
+</div>
+<div class="flex items-center gap-6">
+<div class="text-right">
+<p class="font-bold text-primary">94.2%</p>
+<p class="text-[10px] text-on-surface-variant uppercase font-medium">Accuracy</p>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant">more_vert</span>
+</div>
+</div>
+<!-- Activity Item 2 -->
+<div class="premium-card p-4 rounded-xl flex items-center justify-between hover:scale-[1.01] transition-transform cursor-pointer">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 bg-draw-gray/20 text-on-surface-variant flex items-center justify-center rounded-lg">
+<span class="material-symbols-outlined text-[28px]">handshake</span>
+</div>
+<div>
+<h4 class="font-label-lg text-label-lg text-on-surface">Draw against Stockfish_Level_6</h4>
+<p class="text-body-sm text-on-surface-variant">54 Moves • Queen's Gambit Declined</p>
+</div>
+</div>
+<div class="flex items-center gap-6">
+<div class="text-right">
+<p class="font-bold text-primary">88.5%</p>
+<p class="text-[10px] text-on-surface-variant uppercase font-medium">Accuracy</p>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant">more_vert</span>
+</div>
+</div>
+<!-- Activity Item 3 -->
+<div class="premium-card p-4 rounded-xl flex items-center justify-between hover:scale-[1.01] transition-transform cursor-pointer">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 bg-blunder-red/20 text-error flex items-center justify-center rounded-lg">
+<span class="material-symbols-outlined text-[28px]">skull</span>
+</div>
+<div>
+<h4 class="font-label-lg text-label-lg text-on-surface">Defeat by Grandmaster_B</h4>
+<p class="text-body-sm text-on-surface-variant">21 Moves • Sicilian Defense: Najdorf</p>
+</div>
+</div>
+<div class="flex items-center gap-6">
+<div class="text-right">
+<p class="font-bold text-primary">76.1%</p>
+<p class="text-[10px] text-on-surface-variant uppercase font-medium">Accuracy</p>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant">more_vert</span>
+</div>
+</div>
+</div>
+</section>
+</div>
+</main>
+<!-- BottomNavBar (Mobile Only) -->
+<nav class="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-surface shadow-[0_-4px_20px_rgba(45,90,39,0.05)] flex justify-around items-center z-50">
+<a class="flex flex-col items-center gap-1 text-on-surface-variant" href="#">
+<span class="material-symbols-outlined">analytics</span>
+<span class="text-[10px] font-bold">Analyze</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-on-surface-variant" href="#">
+<span class="material-symbols-outlined">sports_esports</span>
+<span class="text-[10px] font-bold">Games</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-primary" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">person</span>
+<span class="text-[10px] font-extrabold border-b-2 border-primary">Profile</span>
+</a>
+<a class="flex flex-col items-center gap-1 text-on-surface-variant" href="#">
+<span class="material-symbols-outlined">psychology</span>
+<span class="text-[10px] font-bold">Style</span>
+</a>
+</nav>
+<!-- Micro-interaction Script -->
+<script>
+        document.querySelectorAll('.premium-card').forEach(card => {
+            card.addEventListener('mousedown', () => {
+                card.style.transform = 'scale(0.98)';
+            });
+            card.addEventListener('mouseup', () => {
+                card.style.transform = 'translateY(-2px)';
+            });
+            card.addEventListener('mouseleave', () => {
+                card.style.transform = 'translateY(0px)';
+            });
+        });
+    </script>
+</body></html>

@@ -38,6 +38,7 @@ class MoveIssue(BaseModel):
     eval_after_played_cp: int = Field(..., description="Eval after played move (player perspective).")
     centipawn_loss: int = Field(..., description="How many centipawns the played move lost vs best.")
     category: MistakeCategory
+    tactical_tags: list[str] = Field(default_factory=list, description="Chess tactic motifs related to this mistake.")
     missed_mate: bool = Field(default=False, description="Whether the move missed a forced mate.")
     note: Optional[str] = Field(default=None, description="Plain-language explanation for special cases.")
 

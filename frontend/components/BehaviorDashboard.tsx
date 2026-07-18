@@ -4,11 +4,34 @@ interface BehaviorDashboardProps {
   model: BehaviorModel;
 }
 
+const MOTIF_LABELS: Record<keyof BehaviorModel["tactical_motif_rates"], string> = {
+  fork: "Fork",
+  pin: "Pin",
+  skewer: "Skewer",
+  double_attack: "Double Attack",
+  discovered_attack: "Discovered Attack",
+  discovered_check: "Discovered Check",
+  double_check: "Double Check",
+  deflection: "Deflection",
+  decoy_attraction: "Decoy / Attraction",
+  removal_of_defender: "Removal of the Defender",
+  overloading: "Overloading",
+  interference: "Interference",
+  clearance: "Clearance",
+  zwischenzug: "Zwischenzug / Intermediate Move",
+  trapped_piece: "Trapped Piece",
+  hanging_piece: "Hanging Piece",
+  back_rank_tactic: "Back-Rank Tactic",
+  mating_net: "Mating Net",
+  promotion_tactic: "Promotion Tactic",
+  sacrifice: "Sacrifice",
+};
+
 function MetricRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between border-b border-emerald-900/10 py-2 last:border-0">
-      <span className="text-sm text-stone-600">{label}</span>
-      <span className="font-mono text-sm font-semibold text-stone-900">{value}</span>
+    <div className="flex items-center justify-between border-b border-[var(--outline-variant)] py-2 last:border-0">
+      <span className="text-sm text-[var(--on-surface-variant)]">{label}</span>
+      <span className="font-mono text-sm font-semibold text-[var(--on-surface)]">{value}</span>
     </div>
   );
 }
@@ -23,7 +46,7 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-emerald-800/15 bg-white/85 p-6 shadow-lg shadow-emerald-950/10">
+    <section className="premium-panel rounded-2xl p-6">
       <h2 className={`text-lg font-semibold ${accentClass}`}>{title}</h2>
       <div className="mt-4">{children}</div>
     </section>
@@ -42,18 +65,35 @@ function formatRisk(style: string): string {
   return style.charAt(0).toUpperCase() + style.slice(1);
 }
 
+function formatRateLabel(rate: number): string {
+  return `${(rate * 100).toFixed(1)}%`;
+}
+
 export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
-  const { tactical_patterns: t, strategic_patterns: s, conversion_issues: c, decision_profile: d } =
-    model;
+  const {
+    tactical_patterns: t,
+    tactical_motif_rates: motifs,
+    strategic_patterns: s,
+    conversion_issues: c,
+    decision_profile: d,
+  } = model;
+  const motifRates = motifs ?? ({} as BehaviorModel["tactical_motif_rates"]);
+  const motifEntries = Object.entries(motifRates) as [
+    keyof BehaviorModel["tactical_motif_rates"],
+    number,
+  ][];
+  const topMotifs = [...motifEntries]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6);
 
   return (
     <div className="space-y-6">
-      <p className="text-center text-sm text-stone-500">
+      <p className="text-center text-sm text-[var(--on-surface-variant)]">
         Based on {model.total_games} stored game{model.total_games === 1 ? "" : "s"} · rule-based
         heuristics from your moves and Stockfish evals
       </p>
 
-      <SectionCard title="Tactical patterns" accentClass="text-amber-700">
+      <SectionCard title="Tactical patterns" accentClass="text-[var(--primary)]">
         <MetricRow
           label="Hanging piece frequency"
           value={formatRate(t.hanging_piece_frequency)}
@@ -72,7 +112,29 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
         />
       </SectionCard>
 
-      <SectionCard title="Strategic patterns" accentClass="text-blue-700">
+      <SectionCard title="Tactical motifs" accentClass="text-[var(--secondary)]">
+        <p className="text-sm text-[var(--on-surface-variant)]">
+          Approximate motif rate per player move, derived from the current board-state
+          and engine output.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {topMotifs.map(([key, value]) => (
+            <div
+              key={key}
+              className="rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-3"
+            >
+              <p className="text-sm font-semibold text-[var(--on-surface)]">
+                {MOTIF_LABELS[key]}
+              </p>
+              <p className="mt-1 text-xs text-[var(--on-surface-variant)]">
+                {formatRateLabel(value)}
+              </p>
+            </div>
+          ))}
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Strategic patterns" accentClass="text-[var(--secondary)]">
         <MetricRow
           label="Development delay rate"
           value={formatRate(s.development_delay_rate)}
@@ -81,14 +143,14 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
         <MetricRow label="Center control issues" value={formatRate(s.center_control_issues)} />
       </SectionCard>
 
-      <SectionCard title="Conversion issues" accentClass="text-orange-700">
+      <SectionCard title="Conversion issues" accentClass="text-[var(--blunder-red)]">
         <MetricRow
           label="Won positions lost rate"
           value={formatRate(c.won_positions_lost_rate)}
         />
       </SectionCard>
 
-      <SectionCard title="Decision profile" accentClass="text-emerald-800">
+      <SectionCard title="Decision profile" accentClass="text-[var(--primary)]">
         <MetricRow
           label="Aggressiveness score"
           value={`${d.aggressiveness_score} / 100`}
@@ -98,12 +160,12 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
       </SectionCard>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <SectionCard title="Top behavioral issues" accentClass="text-red-700">
+        <SectionCard title="Top behavioral issues" accentClass="text-[var(--blunder-red)]">
           <ul className="space-y-2">
             {model.top_behavioral_issues.map((item) => (
               <li
                 key={item}
-                className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
+                className="rounded-xl border border-[var(--blunder-red)] bg-[var(--surface-container-lowest)] px-4 py-3 text-sm text-[var(--on-surface)]"
               >
                 {item}
               </li>
@@ -111,15 +173,15 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
           </ul>
         </SectionCard>
 
-        <SectionCard title="Strength behaviors" accentClass="text-emerald-800">
+        <SectionCard title="Strength behaviors" accentClass="text-[var(--primary)]">
           {model.top_strength_behaviors.length === 0 ? (
-            <p className="text-sm text-stone-500">No strengths identified yet.</p>
+            <p className="text-sm text-[var(--on-surface-variant)]">No strengths identified yet.</p>
           ) : (
             <ul className="space-y-2">
               {model.top_strength_behaviors.map((item) => (
                 <li
                   key={item}
-                  className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950"
+                  className="rounded-xl border border-[var(--win-sage)] bg-[var(--surface-container-lowest)] px-4 py-3 text-sm text-[var(--on-surface)]"
                 >
                   {item}
                 </li>

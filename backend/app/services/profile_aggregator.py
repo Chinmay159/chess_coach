@@ -1,4 +1,5 @@
 from collections import Counter, defaultdict
+from typing import Optional
 
 from app.db.repository import StoredGame
 from app.models.profile_schemas import GamePhase, PlayerProfile, DailyMetrics
@@ -7,6 +8,23 @@ from app.models.schemas import MistakeCategory
 # Phase boundaries by full-move number (simple MVP heuristic).
 OPENING_MAX_MOVE = 10
 MIDDLEGAME_MAX_MOVE = 40
+TACTIC_BLUNDER_WEAKNESS_RATE = 0.01
+TACTIC_SEVERE_WEAKNESS_RATE = 0.02
+TACTIC_WEAKNESS_MIN_COUNT = 2
+
+TACTIC_LABELS = {
+    "fork": "Fork",
+    "pin": "Pin",
+    "skewer": "Skewer",
+    "hanging_piece": "Hanging Piece",
+    "back_rank_tactic": "Back-Rank Mate",
+}
+
+TACTIC_TAG_ALIASES = {
+    "missed_fork": "fork",
+    "missed_skewer": "skewer",
+    "hung_piece": "hanging_piece",
+}
 
 
 def _phase_for_move(move_number: int) -> GamePhase:
@@ -30,6 +48,15 @@ def _player_move_count(pgn_text: str, player_color: str) -> int:
     if player_color == "white":
         return (ply_count + 1) // 2
     return ply_count // 2
+
+
+def _is_player_win(game: StoredGame) -> bool:
+    result = game.summary.result
+    if result == "1-0":
+        return game.player_color == "white"
+    if result == "0-1":
+        return game.player_color == "black"
+    return False
 
 
 def _calculate_error_trend(games: list[StoredGame]) -> list[DailyMetrics]:
@@ -68,11 +95,87 @@ def _calculate_error_trend(games: list[StoredGame]) -> list[DailyMetrics]:
     return trend
 
 
+def _normalize_tactic_tag(tag: str) -> str:
+    return TACTIC_TAG_ALIASES.get(tag, tag)
+
+
+def _mistake_label(tag: str) -> str:
+    normalized = _normalize_tactic_tag(tag)
+    return TACTIC_LABELS.get(normalized, normalized.replace("_", " ").title())
+
+
+def _most_common_mistake(
+    tactic_counts: Counter[str],
+    category_counts: Counter[MistakeCategory],
+) -> Optional[str]:
+    if tactic_counts:
+        tag, _count = tactic_counts.most_common(1)[0]
+        return _mistake_label(tag)
+
+    if category_counts:
+        category, _count = category_counts.most_common(1)[0]
+        return category.value.replace("_", " ").title()
+
+    return None
+
+
+def _tactic_weakness_message(
+    tag: str,
+    *,
+    blunders: int,
+    mistakes: int,
+) -> str:
+    severity = "blunder" if blunders > 0 else "miss"
+    messages = {
+        "fork": {
+            "blunder": "Forks are costing you material. Before committing to a move, scan whether one enemy piece can attack two of your valuable pieces next turn.",
+            "miss": "Fork opportunities are slipping by. Look for knight jumps, queen checks, and forcing moves that attack two targets at once.",
+        },
+        "pin": {
+            "blunder": "Pins are causing serious damage. Before moving a pinned piece, ask what it was shielding and whether moving it exposes another piece.",
+            "miss": "Pin patterns are being missed. Look down bishop, rook, and queen lines for pieces stuck in front of higher-value targets.",
+        },
+        "skewer": {
+            "blunder": "Skewers are hurting your positions. Keep your king, queen, and rooks from lining up on open files and diagonals.",
+            "miss": "Skewer chances are being missed. When a valuable piece sits in front of another piece, check rook, bishop, and queen lines.",
+        },
+        "hanging_piece": {
+            "blunder": "Loose pieces are becoming blunders. Count attackers and defenders before moving, especially when a piece would have more attackers than protection.",
+            "miss": "You are missing loose enemy pieces. After every forcing move, check whether an opponent piece has more attackers than defenders.",
+        },
+        "back_rank_tactic": {
+            "blunder": "Back-rank mates are a real danger. Make space for your king and watch for rook or queen entries on the first or eighth rank.",
+            "miss": "Back-rank mate chances are being missed. When the enemy king is boxed in by its own pawns, scan rook and queen checks on the back rank.",
+        },
+    }
+    fallback = {
+        "blunder": f"{_mistake_label(tag)} tactics are becoming blunders. Add that pattern to your pre-move scan.",
+        "miss": f"{_mistake_label(tag)} tactics show up often. Review those positions and build a specific recognition habit.",
+    }
+    return messages.get(tag, fallback)[severity]
+
+
+def _tactic_strength_message(tag: str) -> str:
+    messages = {
+        "fork": "Fork patterns are not becoming major blunders. Keep checking opponent knight jumps and other double attacks before you move.",
+        "pin": "Pins are not becoming major blunders. Keep noticing which pieces are placed in front of others before moving them.",
+        "skewer": "Skewers are not becoming major blunders. Keep avoiding loose alignments of your valuable pieces in front of other pieces on open lines.",
+        "hanging_piece": "Hanging-piece issues are not becoming major blunders. Keep counting attackers and defenders before leaving pieces exposed.",
+        "back_rank_tactic": "Back-rank patterns are not becoming major blunders. Keep making escape squares for your king.",
+    }
+    return messages.get(
+        tag,
+        f"{_mistake_label(tag)} patterns are not becoming major blunders. Keep using the same checking habit in those positions.",
+    )
+
+
 def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
     if not games:
         return PlayerProfile(
             total_games=0,
             spectacular_moves=0,
+            win_rate=0.0,
+            most_common_mistake=None,
             avg_centipawn_loss=0.0,
             blunder_rate=0.0,
             mistake_rate=0.0,
@@ -87,17 +190,32 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
     total_player_moves = 0
     total_centipawn_loss = 0
     spectacular_moves = 0
+    wins = 0
     category_counts: Counter[MistakeCategory] = Counter()
+    tactic_counts: Counter[str] = Counter()
+    blunder_tactic_counts: Counter[str] = Counter()
+    severe_tactic_counts: Counter[str] = Counter()
     phase_counts: Counter[GamePhase] = Counter()
 
     for game in games:
         moves = _player_move_count(game.pgn_text, game.player_color)
         total_player_moves += moves
         spectacular_moves += len(game.highlights)
+        if _is_player_win(game):
+            wins += 1
 
         for issue in game.issues:
             total_centipawn_loss += issue.centipawn_loss
             category_counts[issue.category] += 1
+            normalized_tags = {
+                _normalize_tactic_tag(tag)
+                for tag in issue.tactical_tags
+            }
+            tactic_counts.update(normalized_tags)
+            if issue.category in (MistakeCategory.MISTAKE, MistakeCategory.BLUNDER):
+                severe_tactic_counts.update(normalized_tags)
+            if issue.category == MistakeCategory.BLUNDER:
+                blunder_tactic_counts.update(normalized_tags)
             phase_counts[_phase_for_move(issue.move_number)] += 1
 
     if total_player_moves == 0:
@@ -130,6 +248,10 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
         avg_centipawn_loss=avg_centipawn_loss,
         most_common_phase=most_common_phase,
         total_games=len(games),
+        total_player_moves=total_player_moves,
+        severe_tactic_counts=severe_tactic_counts,
+        blunder_tactic_counts=blunder_tactic_counts,
+        tactic_counts=tactic_counts,
     )
 
     error_trend = _calculate_error_trend(games)
@@ -137,6 +259,8 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
     return PlayerProfile(
         total_games=len(games),
         spectacular_moves=spectacular_moves,
+        win_rate=round(wins / len(games), 4),
+        most_common_mistake=_most_common_mistake(tactic_counts, category_counts),
         avg_centipawn_loss=round(avg_centipawn_loss, 1),
         blunder_rate=round(blunder_rate, 4),
         mistake_rate=round(mistake_rate, 4),
@@ -225,19 +349,55 @@ def _derive_strengths_weaknesses(
     avg_centipawn_loss: float,
     most_common_phase: GamePhase,
     total_games: int,
+    total_player_moves: int,
+    severe_tactic_counts: Counter[str],
+    blunder_tactic_counts: Counter[str],
+    tactic_counts: Counter[str],
 ) -> tuple[list[str], list[str]]:
     strengths: list[str] = []
     weaknesses: list[str] = []
+    tactic_weaknesses_added = False
+    tactic_weakness_tags: set[str] = set()
+
+    for tag, severe_count in severe_tactic_counts.most_common():
+        blunders = blunder_tactic_counts[tag]
+        blunder_tactic_rate = blunders / total_player_moves
+        severe_tactic_rate = severe_count / total_player_moves
+        is_tactic_weakness = (
+            blunders >= TACTIC_WEAKNESS_MIN_COUNT
+            and blunder_tactic_rate >= TACTIC_BLUNDER_WEAKNESS_RATE
+        ) or (
+            severe_count >= TACTIC_WEAKNESS_MIN_COUNT
+            and severe_tactic_rate >= TACTIC_SEVERE_WEAKNESS_RATE
+        )
+        if not is_tactic_weakness:
+            continue
+        weaknesses.append(
+            _tactic_weakness_message(
+                tag,
+                blunders=blunders,
+                mistakes=severe_count - blunders,
+            )
+        )
+        tactic_weaknesses_added = True
+        tactic_weakness_tags.add(tag)
+
+    for tag, count in tactic_counts.most_common():
+        if count <= 0 or tag in tactic_weakness_tags:
+            continue
+        strengths.append(_tactic_strength_message(tag))
 
     if blunder_rate < 0.02:
         strengths.append("Blunders are relatively rare across your stored games.")
     elif blunder_rate >= 0.04:
-        weaknesses.append("Blunder rate is high! Review tactics and calculation under time pressure.")
+        if not tactic_weaknesses_added:
+            weaknesses.append("Blunder rate is high! Review tactics and calculation under time pressure.")
 
     if mistake_rate < 0.04:
         strengths.append("You avoid large mistakes more consistently than typical club-level patterns.")
     elif mistake_rate >= 0.06:
-        weaknesses.append("Mistakes occur often enough to swing many games.")
+        if not tactic_weaknesses_added:
+            weaknesses.append("Mistakes occur often enough to swing many games.")
 
     if inaccuracy_rate < 0.08:
         strengths.append("Inaccuracies are kept under control between sharper errors.")
@@ -261,6 +421,11 @@ def _derive_strengths_weaknesses(
         strengths.append("Stable profile across multiple games with no dominant weakness signal.")
 
     if not strengths:
-        strengths.append("Upload more games to sharpen strength detection.")
+        if total_games > 5:
+            strengths.append(
+                "No clear strength signal yet because analyzed games are dominated by tactical errors."
+            )
+        else:
+            strengths.append("Upload more games to sharpen strength detection.")
 
     return strengths, weaknesses

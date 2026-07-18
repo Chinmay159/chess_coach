@@ -6,16 +6,16 @@ interface ErrorStateProps {
 export default function ErrorState({ message, onRetry }: ErrorStateProps) {
   return (
     <div
-      className="rounded-2xl border border-red-200 bg-red-50 px-6 py-5 shadow-sm"
+      className="premium-panel rounded-2xl px-6 py-5"
       role="alert"
     >
-      <p className="font-semibold text-red-800">Something went wrong</p>
-      <p className="mt-2 text-sm text-red-700">{message}</p>
+      <p className="font-semibold text-[var(--blunder-red)]">Something went wrong</p>
+      <p className="mt-2 text-sm text-[var(--on-surface-variant)]">{message}</p>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="mt-4 rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-600"
+          className="mt-4 rounded-lg bg-[var(--blunder-red)] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
         >
           Try again
         </button>
