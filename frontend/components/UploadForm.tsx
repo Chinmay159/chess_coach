@@ -27,6 +27,21 @@ export default function UploadForm({ onAnalyze, disabled }: UploadFormProps) {
     const file = event.target.files?.[0] ?? null;
     setSelectedFile(file);
     setFileName(file?.name ?? null);
+    if (file) {
+      setPgnText("");
+    }
+  }
+
+  function handlePgnTextChange(event: React.ChangeEvent<HTMLTextAreaElement>) {
+    const nextText = event.target.value;
+    setPgnText(nextText);
+    if (nextText.length > 0 && selectedFile) {
+      setSelectedFile(null);
+      setFileName(null);
+      if (inputRef.current) {
+        inputRef.current.value = "";
+      }
+    }
   }
 
   function handleSubmit(event: React.FormEvent) {
@@ -92,7 +107,7 @@ export default function UploadForm({ onAnalyze, disabled }: UploadFormProps) {
       <textarea
         id="pgn-text"
         value={pgnText}
-        onChange={(event) => setPgnText(event.target.value)}
+        onChange={handlePgnTextChange}
         disabled={disabled}
         rows={10}
         placeholder={`[Event "Live Chess"]\n[Site "Chess.com"]\n1. e4 e5 2. Nf3 Nc6`}

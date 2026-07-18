@@ -25,6 +25,7 @@ export default function BehaviorPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [metaReady, setMetaReady] = useState(false);
   const [cacheMeta, setCacheMeta] = useState<ViewCacheMeta | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
     const userId = user?.id;
@@ -36,6 +37,7 @@ export default function BehaviorPage() {
       return;
     }
 
+    let cancelled = false;
     const cacheKey = `chess-coach:behavior:${userId}`;
     const cached = readCachedView<BehaviorModel>(cacheKey);
     if (cached) {
@@ -44,8 +46,37 @@ export default function BehaviorPage() {
       setCacheMeta(cached.meta);
     }
 
+    async function refreshBehavior(nextMeta: ViewCacheMeta) {
+      setView("loading");
+      setErrorMessage("");
+      try {
+        const data = await analyzeBehavior();
+        if (cancelled) {
+          return;
+        }
+        setCacheMeta(nextMeta);
+        setModel(data);
+        writeCachedView(cacheKey, {
+          meta: nextMeta,
+          data,
+        });
+        setView("success");
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+        setErrorMessage(
+          error instanceof Error ? error.message : "Behavior analysis failed.",
+        );
+        setView("error");
+      }
+    }
+
     getGamesMeta()
       .then((meta) => {
+        if (cancelled) {
+          return;
+        }
         const nextMeta: ViewCacheMeta = {
           total_games: meta.total_games,
           latest_game_id: meta.latest_game_id,
@@ -59,10 +90,13 @@ export default function BehaviorPage() {
         } else {
           clearCachedView(cacheKey);
           setModel(null);
-          setView("idle");
+          void refreshBehavior(nextMeta);
         }
       })
       .catch(() => {
+        if (cancelled) {
+          return;
+        }
         if (cached) {
           setModel(cached.data);
           setView("success");
@@ -72,45 +106,17 @@ export default function BehaviorPage() {
         }
       })
       .finally(() => {
-        setMetaReady(true);
+        if (!cancelled) {
+          setMetaReady(true);
+        }
       });
-  }, [user?.id]);
-
-  const handleAnalyze = useCallback(async () => {
-    const id = user?.id;
-    if (!id) {
-      setErrorMessage("Sign in to analyze your play style.");
-      setView("error");
-      return;
-    }
-    setView("loading");
-    setErrorMessage("");
-
-    try {
-      const data = await analyzeBehavior();
-      const meta = await getGamesMeta();
-      const nextMeta: ViewCacheMeta = {
-        total_games: meta.total_games,
-        latest_game_id: meta.latest_game_id,
-        latest_game_created_at: meta.latest_game_created_at,
-      };
-      setCacheMeta(nextMeta);
-      setModel(data);
-      writeCachedView(`chess-coach:behavior:${id}`, {
-        meta: nextMeta,
-        data,
-      });
-      setView("success");
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Behavior analysis failed.";
-      setErrorMessage(message);
-      setView("error");
-    }
-  }, [user?.id]);
+    return () => {
+      cancelled = true;
+    };
+  }, [retryKey, user?.id]);
 
   const handleRetry = useCallback(() => {
-    setView("idle");
+    setRetryKey((key) => key + 1);
     setErrorMessage("");
   }, []);
 
@@ -129,22 +135,6 @@ export default function BehaviorPage() {
         </p>
       </header>
 
-      {view !== "success" && (
-        <div className="premium-panel rounded-2xl p-6">
-          <div className="flex">
-            <button
-              type="button"
-              onClick={handleAnalyze}
-              disabled={view === "loading"}
-              className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-6 py-3 text-sm font-bold text-[var(--on-primary)] shadow-md shadow-emerald-900/15 transition hover:bg-[var(--primary-container)] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <span className="material-symbols-outlined text-xl">psychology</span>
-              Analyze My Play Style
-            </button>
-          </div>
-        </div>
-      )}
-
       <div className="mt-8">
         {view === "loading" && <LoadingState />}
         {view === "error" && (
@@ -154,8 +144,8 @@ export default function BehaviorPage() {
         {view === "idle" && metaReady && (
           <p className="premium-panel rounded-2xl px-6 py-8 text-sm text-[var(--on-surface-variant)]">
             {cacheMeta
-              ? "Your play style will stay here until another game is added."
-              : "Save games while signed in on the home page, then analyze your behavioral patterns here."}
+              ? "Your play style is up to date."
+              : "Save games while signed in on the home page to build your play style."}
           </p>
         )}
       </div>

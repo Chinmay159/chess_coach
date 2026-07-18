@@ -1,4 +1,5 @@
 from enum import Enum
+from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -25,6 +26,7 @@ class PlayerProfile(BaseModel):
     total_games: int
     spectacular_moves: int = 0
     win_rate: float = 0.0
+    most_common_mistake: Optional[str] = None
     avg_centipawn_loss: float
     blunder_rate: float
     mistake_rate: float

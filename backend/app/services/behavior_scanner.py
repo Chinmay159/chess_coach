@@ -85,14 +85,11 @@ def _is_undefended_or_lost(board: chess.Board, square: chess.Square, player: che
     if piece is None or piece.color != player or piece.piece_type == chess.KING:
         return False
     opponent = not player
-    if not board.is_attacked_by(opponent, square):
+    attackers = board.attackers(opponent, square)
+    if not attackers:
         return False
     defenders = board.attackers(player, square)
-    if not defenders:
-        return True
-    attackers = board.attackers(opponent, square)
-    min_attacker = min(_piece_value(board.piece_at(sq)) for sq in attackers)
-    return min_attacker <= _piece_value(piece)
+    return len(attackers) > len(defenders)
 
 
 def _player_has_hanging_piece(board: chess.Board, player: chess.Color) -> bool:
@@ -300,6 +297,7 @@ def scan_game(game: StoredGame) -> GameBehaviorSignals:
                 motif = {
                     "missed_fork": "fork",
                     "missed_skewer": "skewer",
+                    "hung_piece": "hanging_piece",
                 }.get(tag, tag)
                 signals.tactic_counts[motif] += 1
 

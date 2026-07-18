@@ -1,5 +1,11 @@
+"use client";
+
+import { useState } from "react";
+
 import type { PlayerProfile } from "@/types/profile";
 import ErrorTrendChart from "@/components/ErrorTrendChart";
+
+const PROFILE_LIST_PREVIEW_LIMIT = 5;
 
 interface ProfileDashboardProps {
   profile: PlayerProfile;
@@ -9,26 +15,18 @@ function StatCard({
   label,
   value,
   hint,
-  placeholder = false,
 }: {
   label: string;
   value: string;
   hint?: string;
-  placeholder?: boolean;
 }) {
   return (
     <div className="premium-panel rounded-2xl p-5">
       <p className="text-xs font-semibold uppercase tracking-wider text-[var(--on-surface-variant)]">
         {label}
       </p>
-      {placeholder ? (
-        <div className="mt-2 h-12" aria-hidden="true" />
-      ) : (
-        <>
-          <p className="mt-2 text-2xl font-bold text-[var(--on-surface)]">{value}</p>
-          {hint && <p className="mt-1 text-xs text-[var(--on-surface-variant)]">{hint}</p>}
-        </>
-      )}
+      <p className="mt-2 text-2xl font-bold text-[var(--on-surface)]">{value}</p>
+      {hint && <p className="mt-1 text-xs text-[var(--on-surface-variant)]">{hint}</p>}
     </div>
   );
 }
@@ -38,12 +36,20 @@ function ListCard({
   items,
   emptyMessage,
   accentClass,
+  expandable = false,
 }: {
   title: string;
   items: string[];
   emptyMessage: string;
   accentClass: string;
+  expandable?: boolean;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const shouldCollapse = expandable && items.length > PROFILE_LIST_PREVIEW_LIMIT;
+  const visibleItems = shouldCollapse && !expanded
+    ? items.slice(0, PROFILE_LIST_PREVIEW_LIMIT)
+    : items;
+
   return (
     <div className="premium-panel rounded-2xl p-6">
       <h3 className={`text-lg font-semibold ${accentClass}`}>{title}</h3>
@@ -51,7 +57,7 @@ function ListCard({
         <p className="mt-3 text-sm text-[var(--on-surface-variant)]">{emptyMessage}</p>
       ) : (
         <ul className="mt-4 space-y-2">
-          {items.map((item) => (
+          {visibleItems.map((item) => (
             <li
               key={item}
               className="rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-3 text-sm text-[var(--on-surface)]"
@@ -60,6 +66,19 @@ function ListCard({
             </li>
           ))}
         </ul>
+      )}
+      {shouldCollapse && (
+        <button
+          type="button"
+          onClick={() => setExpanded((current) => !current)}
+          className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-2 text-sm font-semibold text-[var(--primary)] transition hover:bg-[var(--surface-container)]"
+          aria-expanded={expanded}
+        >
+          {expanded ? `Show fewer ${title.toLowerCase()}` : `See all ${title.toLowerCase()}`}
+          <span className="material-symbols-outlined text-[18px]">
+            {expanded ? "expand_less" : "expand_more"}
+          </span>
+        </button>
       )}
     </div>
   );
@@ -104,6 +123,8 @@ export default function ProfileDashboard({ profile }: ProfileDashboardProps) {
     profile.most_common_phase_of_loss.charAt(0).toUpperCase() +
     profile.most_common_phase_of_loss.slice(1);
   const winRate = formatRate(profile.win_rate ?? 0);
+  const mostCommonMistake =
+    profile.most_common_mistake ?? (profile.total_games > 0 ? "Recalculating" : "Not enough data");
 
   return (
     <div className="space-y-8">
@@ -144,7 +165,11 @@ export default function ProfileDashboard({ profile }: ProfileDashboardProps) {
       <section>
         <h2 className="text-lg font-bold text-[var(--on-surface)]">Overview</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <StatCard label="Games analyzed" value="" placeholder />
+          <StatCard
+            label="Most common mistake"
+            value={mostCommonMistake}
+            hint="Most frequent mistake theme across your analyzed games"
+          />
           <StatCard
             label="Spectacular moves"
             value={String(profile.spectacular_moves ?? 0)}
@@ -179,21 +204,16 @@ export default function ProfileDashboard({ profile }: ProfileDashboardProps) {
           items={profile.strengths}
           emptyMessage="No strengths identified yet."
           accentClass="text-[var(--primary)]"
+          expandable
         />
         <ListCard
           title="Weaknesses"
           items={profile.weaknesses}
           emptyMessage="No weaknesses identified yet."
           accentClass="text-[var(--blunder-red)]"
+          expandable
         />
       </section>
-
-      <ListCard
-        title="Common patterns"
-        items={profile.common_patterns}
-        emptyMessage="No patterns detected."
-        accentClass="text-[var(--secondary)]"
-      />
 
       <ErrorTrendChart trend={profile.error_trend} />
     </div>

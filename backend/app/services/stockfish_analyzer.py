@@ -124,6 +124,11 @@ class SkewerContext:
     back_piece: chess.Piece
 
 
+@dataclass(frozen=True)
+class HangingPieceContext:
+    piece: chess.Piece
+
+
 def _chess_color(player_color: str) -> chess.Color:
     return chess.WHITE if player_color == "white" else chess.BLACK
 
@@ -389,6 +394,83 @@ def _opponent_skewer_tactical_tags(
     return ["missed_skewer"], _opponent_skewer_tactic_note(context)
 
 
+def _is_hanging_piece(board: chess.Board, square: chess.Square, color: chess.Color) -> bool:
+    piece = board.piece_at(square)
+    if piece is None or piece.color != color or piece.piece_type == chess.KING:
+        return False
+    attackers = board.attackers(not color, square)
+    if not attackers:
+        return False
+    defenders = board.attackers(color, square)
+    return len(attackers) > len(defenders)
+
+
+def _missed_hanging_piece_tactic_note(context: HangingPieceContext) -> str:
+    piece = chess.piece_name(context.piece.piece_type)
+    return f"You missed a hanging piece: their {piece} had more attackers than defenders and could have been captured."
+
+
+def _missed_hanging_piece_tactical_tags(
+    board_before: chess.Board,
+    played_move: chess.Move,
+    best_move: chess.Move,
+    player: chess.Color,
+) -> tuple[list[str], str | None]:
+    if not board_before.is_capture(best_move):
+        return [], None
+
+    target_square = best_move.to_square
+    if board_before.is_en_passant(best_move):
+        target_square = chess.square(chess.square_file(best_move.to_square), chess.square_rank(best_move.from_square))
+
+    target_piece = board_before.piece_at(target_square)
+    if target_piece is None or target_piece.color == player:
+        return [], None
+
+    if not _is_hanging_piece(board_before, target_square, not player):
+        return [], None
+
+    if board_before.is_capture(played_move):
+        played_target_square = played_move.to_square
+        if board_before.is_en_passant(played_move):
+            played_target_square = chess.square(chess.square_file(played_move.to_square), chess.square_rank(played_move.from_square))
+        if played_target_square == target_square:
+            return [], None
+
+    return ["hanging_piece"], _missed_hanging_piece_tactic_note(
+        HangingPieceContext(piece=target_piece)
+    )
+
+
+def _own_hanging_piece_tactic_note(context: HangingPieceContext) -> str:
+    piece = chess.piece_name(context.piece.piece_type)
+    return f"You left your {piece} hanging: it has more attackers than defenders."
+
+
+def _own_hanging_piece_tactical_tags(
+    board_before: chess.Board,
+    board_after_played: chess.Board,
+    played_move: chess.Move,
+    player: chess.Color,
+) -> tuple[list[str], str | None]:
+    hanging: list[chess.Piece] = []
+    for square, piece in board_after_played.piece_map().items():
+        if piece.color != player or piece.piece_type in (chess.KING, chess.PAWN):
+            continue
+        if square != played_move.to_square and _is_hanging_piece(board_before, square, player):
+            continue
+        if _is_hanging_piece(board_after_played, square, player):
+            hanging.append(piece)
+
+    if not hanging:
+        return [], None
+
+    hanging.sort(key=_piece_value_for_tactic, reverse=True)
+    return ["hung_piece"], _own_hanging_piece_tactic_note(
+        HangingPieceContext(piece=hanging[0])
+    )
+
+
 def _tactical_tags_and_note(
     board_before: chess.Board,
     board_after_played: chess.Board,
@@ -412,6 +494,7 @@ def _tactical_tags_and_note(
         _pin_tactical_tags(board_before, played_move, best_move, player),
         _fork_tactical_tags(board_before, played_move, best_move, player),
         _skewer_tactical_tags(board_before, played_move, best_move, player),
+        _missed_hanging_piece_tactical_tags(board_before, played_move, best_move, player),
     ):
         add_result(next_tags, next_note)
 
@@ -419,6 +502,8 @@ def _tactical_tags_and_note(
         add_result(*_opponent_fork_tactical_tags(board_after_played, opponent_reply, player))
     if "skewer" not in tags:
         add_result(*_opponent_skewer_tactical_tags(board_after_played, opponent_reply, player))
+    if "hanging_piece" not in tags:
+        add_result(*_own_hanging_piece_tactical_tags(board_before, board_after_played, played_move, player))
 
     return tags, note
 
@@ -531,6 +616,60 @@ def _best_is_mate_like(best: EvalSnapshot) -> bool:
     return (best.mate is not None and best.mate > 0) or best.cp >= MATE_LIKE_CP
 
 
+def _opponent_has_mate_like(played: EvalSnapshot) -> bool:
+    return (played.mate is not None and played.mate < 0) or played.cp <= -MATE_LIKE_CP
+
+
+def _is_back_rank_checkmate(
+    board_before: chess.Board,
+    mating_move: chess.Move | None,
+    mating_color: chess.Color,
+) -> bool:
+    if mating_move is None or mating_move not in board_before.legal_moves:
+        return False
+
+    board_after = board_before.copy()
+    board_after.push(mating_move)
+    if not board_after.is_checkmate():
+        return False
+
+    mated_color = not mating_color
+    king_square = board_after.king(mated_color)
+    if king_square is None:
+        return False
+
+    back_rank = 0 if mated_color == chess.WHITE else 7
+    if chess.square_rank(king_square) != back_rank:
+        return False
+
+    attacker = board_after.piece_at(mating_move.to_square)
+    return (
+        attacker is not None
+        and attacker.color == mating_color
+        and attacker.piece_type in (chess.ROOK, chess.QUEEN)
+    )
+
+
+def _missed_back_rank_mate_note(
+    board_before: chess.Board,
+    best_move: chess.Move,
+    player: chess.Color,
+) -> str | None:
+    if not _is_back_rank_checkmate(board_before, best_move, player):
+        return None
+    return "You missed a back-rank checkmate: the opponent's king was trapped on the back rank."
+
+
+def _allowed_back_rank_mate_note(
+    board_after_played: chess.Board,
+    opponent_reply: chess.Move | None,
+    player: chess.Color,
+) -> str | None:
+    if not _is_back_rank_checkmate(board_after_played, opponent_reply, not player):
+        return None
+    return "Your move allowed a back-rank checkmate: your king was trapped on the back rank."
+
+
 def _missed_mate_note(best: EvalSnapshot, played: EvalSnapshot) -> str | None:
     if not _best_is_mate_like(best):
         return None
@@ -539,7 +678,17 @@ def _missed_mate_note(best: EvalSnapshot, played: EvalSnapshot) -> str | None:
     return "You had mate on the board, but this move let the opponent escape the forced mate."
 
 
+def _allowed_opponent_mate_note(best: EvalSnapshot, played: EvalSnapshot) -> str | None:
+    if _opponent_has_mate_like(best):
+        return None
+    if not _opponent_has_mate_like(played):
+        return None
+    return "Your move allowed the opponent to have checkmate."
+
+
 def _mate_like_centipawn_loss(best: EvalSnapshot, played: EvalSnapshot) -> int | None:
+    if _opponent_has_mate_like(played) and not _opponent_has_mate_like(best):
+        return MISSED_MATE_BLUNDER_CP
     if not _best_is_mate_like(best):
         return None
     if played.cp <= MISSED_MATE_SINGLE_DIGIT_PAWN_CP:
@@ -699,10 +848,35 @@ def analyze_game(
             )
             category = _classify_loss(centipawn_loss)
             missed_mate_note = _missed_mate_note(eval_after_best, eval_after_played)
+            allowed_opponent_mate_note = _allowed_opponent_mate_note(
+                eval_after_best,
+                eval_after_played,
+            )
+            player = _chess_color(player_color)
+            missed_back_rank_mate_note = (
+                _missed_back_rank_mate_note(board, best_move, player)
+                if missed_mate_note is not None
+                else None
+            )
+            allowed_back_rank_mate_note = (
+                _allowed_back_rank_mate_note(board_played, opponent_reply, player)
+                if allowed_opponent_mate_note is not None
+                else None
+            )
+            mate_note = (
+                missed_back_rank_mate_note
+                or allowed_back_rank_mate_note
+                or missed_mate_note
+                or allowed_opponent_mate_note
+            )
 
             if category is not None:
-                if missed_mate_note is not None:
-                    tactical_tags: list[str] = []
+                if mate_note is not None:
+                    tactical_tags = (
+                        ["back_rank_tactic"]
+                        if missed_back_rank_mate_note or allowed_back_rank_mate_note
+                        else []
+                    )
                     tactic_note = None
                 else:
                     tactical_tags, tactic_note = _tactical_tags_and_note(
@@ -711,7 +885,7 @@ def analyze_game(
                         played_move=move,
                         best_move=best_move,
                         opponent_reply=opponent_reply,
-                        player=_chess_color(player_color),
+                        player=player,
                     )
                 issues.append(
                     MoveIssue(
@@ -726,8 +900,8 @@ def analyze_game(
                         centipawn_loss=centipawn_loss,
                         category=category,
                         tactical_tags=tactical_tags,
-                        missed_mate=missed_mate_note is not None,
-                        note=missed_mate_note or tactic_note,
+                        missed_mate=mate_note is not None,
+                        note=mate_note or tactic_note,
                     )
                 )
             else:

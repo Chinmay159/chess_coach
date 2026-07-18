@@ -32,9 +32,10 @@ const CATEGORY_STYLES: Record<
   },
 };
 
-function formatCp(cp: number): string {
-  const pawns = (cp / 100).toFixed(2);
-  return cp >= 0 ? `+${pawns}` : pawns;
+function formatCp(cp: number, playerColor: PlayerColor): string {
+  const displayCp = playerColor === "black" ? -cp : cp;
+  const pawns = (displayCp / 100).toFixed(2);
+  return displayCp >= 0 ? `+${pawns}` : pawns;
 }
 
 function moveLabel(issue: MoveIssue): string {
@@ -57,13 +58,28 @@ function tacticLabel(tag: string): string {
   if (tag === "missed_skewer") {
     return "Missed Skewer";
   }
+  if (tag === "hanging_piece") {
+    return "Hanging Piece";
+  }
+  if (tag === "hung_piece") {
+    return "Hung Piece";
+  }
+  if (tag === "back_rank_tactic") {
+    return "Back-Rank Mate";
+  }
   return tag
     .split("_")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 }
 
-function HighlightCard({ highlight }: { highlight: MoveHighlight }) {
+function HighlightCard({
+  highlight,
+  playerColor,
+}: {
+  highlight: MoveHighlight;
+  playerColor: PlayerColor;
+}) {
   return (
     <article className="premium-panel rounded-2xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -96,13 +112,13 @@ function HighlightCard({ highlight }: { highlight: MoveHighlight }) {
         <div>
           <dt className="text-[var(--on-surface-variant)]">Eval before</dt>
           <dd className="font-mono text-[var(--on-surface)]">
-            {formatCp(highlight.eval_before_cp)}
+            {formatCp(highlight.eval_before_cp, playerColor)}
           </dd>
         </div>
         <div>
           <dt className="text-[var(--on-surface-variant)]">Eval after</dt>
           <dd className="font-mono text-[var(--on-surface)]">
-            {formatCp(highlight.eval_after_played_cp)}
+            {formatCp(highlight.eval_after_played_cp, playerColor)}
           </dd>
         </div>
       </dl>
@@ -111,7 +127,7 @@ function HighlightCard({ highlight }: { highlight: MoveHighlight }) {
   );
 }
 
-function IssueCard({ issue }: { issue: MoveIssue }) {
+function IssueCard({ issue, playerColor }: { issue: MoveIssue; playerColor: PlayerColor }) {
   const style = CATEGORY_STYLES[issue.category];
   const tacticalTags = issue.tactical_tags ?? [];
 
@@ -142,9 +158,6 @@ function IssueCard({ issue }: { issue: MoveIssue }) {
             </div>
           )}
         </div>
-        <span className="text-sm font-semibold text-[var(--blunder-red)]">
-          −{issue.centipawn_loss} cp
-        </span>
       </div>
 
       <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
@@ -158,11 +171,11 @@ function IssueCard({ issue }: { issue: MoveIssue }) {
         </div>
         <div>
           <dt className="text-[var(--on-surface-variant)]">Eval before</dt>
-          <dd className="font-mono text-[var(--on-surface)]">{formatCp(issue.eval_before_cp)}</dd>
+          <dd className="font-mono text-[var(--on-surface)]">{formatCp(issue.eval_before_cp, playerColor)}</dd>
         </div>
         <div>
           <dt className="text-[var(--on-surface-variant)]">Eval after</dt>
-          <dd className="font-mono text-[var(--on-surface)]">{formatCp(issue.eval_after_played_cp)}</dd>
+          <dd className="font-mono text-[var(--on-surface)]">{formatCp(issue.eval_after_played_cp, playerColor)}</dd>
         </div>
       </dl>
 
@@ -224,7 +237,7 @@ export default function AnalysisResults({ data, playerColor }: AnalysisResultsPr
           <ul className="space-y-3">
             {highlights.map((highlight) => (
               <li key={`${highlight.ply}-${highlight.player_move}`}>
-                <HighlightCard highlight={highlight} />
+                <HighlightCard highlight={highlight} playerColor={playerColor} />
               </li>
             ))}
           </ul>
@@ -239,7 +252,7 @@ export default function AnalysisResults({ data, playerColor }: AnalysisResultsPr
         <ul className="space-y-3">
           {issues.map((issue) => (
             <li key={`${issue.ply}-${issue.player_move}`}>
-              <IssueCard issue={issue} />
+              <IssueCard issue={issue} playerColor={playerColor} />
             </li>
           ))}
         </ul>
