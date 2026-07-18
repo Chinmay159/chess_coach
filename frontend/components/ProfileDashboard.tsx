@@ -146,18 +146,17 @@ export default function ProfileDashboard({ profile }: ProfileDashboardProps) {
           <MetricTile
             label="Win Rate"
             value={winRate}
-            subtext="Games won over total games"
             accent
           />
           <MetricTile
             label="Avg centipawn loss"
             value={profile.avg_centipawn_loss.toFixed(1)}
-            subtext="Lower is better"
+
           />
           <MetricTile
             label="Total Games"
             value={String(profile.total_games)}
-            subtext="Played and analyzed"
+
           />
         </div>
       </section>
