@@ -1,0 +1,15 @@
+export default function Icon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 48 48"
+      fill="none"
+    >
+      <rect width="48" height="48" rx="12" fill="#154212" />
+      <path
+        d="M16 35h16v3H16v-3Zm3-2h10v-2H19v2Zm2.2-4h5.6c1.1 0 2-.9 2-2 0-.4-.1-.8-.3-1.1L25.5 24l1.8-2.9c.2-.3.3-.7.3-1.1 0-1.1-.9-2-2-2h-5.6c-1.1 0-2 .9-2 2 0 .4.1.8.3 1.1l1.8 2.9-1.8 2.9c-.2.3-.3.7-.3 1.1 0 1.1.9 2 2 2Z"
+        fill="#ffffff"
+      />
+    </svg>
+  );
+}

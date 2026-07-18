@@ -68,7 +68,7 @@ export default function HomePage() {
             </Link>
             <Link
               href="/behavior"
-              className="inline-flex items-center gap-2 rounded-lg border border-[var(--outline-variant)] bg-white px-4 py-2 text-sm font-bold text-[var(--on-surface-variant)] transition hover:text-[var(--primary)]"
+              className="inline-flex items-center gap-2 rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-2 text-sm font-bold text-[var(--on-surface-variant)] transition hover:text-[var(--primary)]"
             >
               <span className="material-symbols-outlined text-xl">psychology</span>
               Play Style

@@ -6,6 +6,7 @@ from app.models.behavior_schemas import (
     ConversionIssues,
     DecisionProfile,
     RiskTakingStyle,
+    TacticalMotifRates,
     StrategicPatterns,
     TacticalPatterns,
 )
@@ -19,6 +20,33 @@ def _rate(numerator: int, denominator: int) -> float:
     if denominator <= 0:
         return 0.0
     return round(numerator / denominator, 4)
+
+
+def _motif_rates(agg) -> TacticalMotifRates:
+    moves = max(agg.total_player_moves, 1)
+    counts = agg.tactic_counts
+    return TacticalMotifRates(
+        fork=_rate(counts.get("fork", 0), moves),
+        pin=_rate(counts.get("pin", 0), moves),
+        skewer=_rate(counts.get("skewer", 0), moves),
+        double_attack=_rate(counts.get("double_attack", 0), moves),
+        discovered_attack=_rate(counts.get("discovered_attack", 0), moves),
+        discovered_check=_rate(counts.get("discovered_check", 0), moves),
+        double_check=_rate(counts.get("double_check", 0), moves),
+        deflection=_rate(counts.get("deflection", 0), moves),
+        decoy_attraction=_rate(counts.get("decoy_attraction", 0), moves),
+        removal_of_defender=_rate(counts.get("removal_of_defender", 0), moves),
+        overloading=_rate(counts.get("overloading", 0), moves),
+        interference=_rate(counts.get("interference", 0), moves),
+        clearance=_rate(counts.get("clearance", 0), moves),
+        zwischenzug=_rate(counts.get("zwischenzug", 0), moves),
+        trapped_piece=_rate(counts.get("trapped_piece", 0), moves),
+        hanging_piece=_rate(counts.get("hanging_piece", 0), moves),
+        back_rank_tactic=_rate(counts.get("back_rank_tactic", 0), moves),
+        mating_net=_rate(counts.get("mating_net", 0), moves),
+        promotion_tactic=_rate(counts.get("promotion_tactic", 0), moves),
+        sacrifice=_rate(counts.get("sacrifice", 0), moves),
+    )
 
 
 def _games_with_winning_peak(games: list[StoredGame]) -> int:
@@ -157,6 +185,28 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
                 missed_mate_opportunities=0.0,
                 fork_related_blunders=0.0,
             ),
+            tactical_motif_rates=TacticalMotifRates(
+                fork=0.0,
+                pin=0.0,
+                skewer=0.0,
+                double_attack=0.0,
+                discovered_attack=0.0,
+                discovered_check=0.0,
+                double_check=0.0,
+                deflection=0.0,
+                decoy_attraction=0.0,
+                removal_of_defender=0.0,
+                overloading=0.0,
+                interference=0.0,
+                clearance=0.0,
+                zwischenzug=0.0,
+                trapped_piece=0.0,
+                hanging_piece=0.0,
+                back_rank_tactic=0.0,
+                mating_net=0.0,
+                promotion_tactic=0.0,
+                sacrifice=0.0,
+            ),
             strategic_patterns=StrategicPatterns(
                 development_delay_rate=0.0,
                 king_safety_issues=0.0,
@@ -210,6 +260,7 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
     return BehaviorModel(
         total_games=total_games,
         tactical_patterns=tactical,
+        tactical_motif_rates=_motif_rates(agg),
         strategic_patterns=strategic,
         conversion_issues=conversion,
         decision_profile=decision,

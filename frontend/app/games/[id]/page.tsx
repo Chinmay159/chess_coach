@@ -30,7 +30,7 @@ export default function StoredGamePage() {
     }
     const summaryResult = result.summary.result;
     if (!summaryResult || summaryResult === "*") {
-      return { label: "Pending", className: "border-stone-200 bg-stone-100 text-stone-600" };
+      return { label: "Pending", className: "border-[var(--outline-variant)] bg-[var(--surface-container)] text-[var(--on-surface-variant)]" };
     }
     const whiteWin = summaryResult === "1-0";
     const blackWin = summaryResult === "0-1";
@@ -40,15 +40,15 @@ export default function StoredGamePage() {
     const loss =
       (playerColor === "white" && blackWin) || (playerColor === "black" && whiteWin);
     if (draw) {
-      return { label: "Draw", className: "border-stone-200 bg-stone-100 text-stone-600" };
+      return { label: "Draw", className: "border-[var(--outline-variant)] bg-[var(--surface-container)] text-[var(--on-surface-variant)]" };
     }
     if (win) {
-      return { label: "Win", className: "border-emerald-200 bg-emerald-100 text-emerald-800" };
+      return { label: "Win", className: "border-[var(--win-sage)] bg-[var(--secondary-container)] text-[var(--primary)]" };
     }
     if (loss) {
-      return { label: "Loss", className: "border-red-200 bg-red-100 text-red-800" };
+      return { label: "Loss", className: "border-[var(--blunder-red)] bg-[var(--surface-container)] text-[var(--blunder-red)]" };
     }
-    return { label: summaryResult, className: "border-stone-200 bg-stone-100 text-stone-600" };
+    return { label: summaryResult, className: "border-[var(--outline-variant)] bg-[var(--surface-container)] text-[var(--on-surface-variant)]" };
   })();
 
   const loadGame = useCallback(async () => {
@@ -93,25 +93,25 @@ export default function StoredGamePage() {
   return (
     <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:px-6">
       <nav className="mb-8 flex items-center justify-between text-sm">
-        <Link href="/" className="font-medium text-stone-600 transition hover:text-emerald-800">
+        <Link href="/" className="font-medium text-[var(--on-surface-variant)] transition hover:text-[var(--primary)]">
           ← Back to analyze
         </Link>
         <Link
           href="/profile"
-          className="font-medium text-stone-600 transition hover:text-emerald-800"
+          className="font-medium text-[var(--on-surface-variant)] transition hover:text-[var(--primary)]"
         >
           Player profile →
         </Link>
       </nav>
 
       <header className="mb-8 text-center">
-        <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
+        <p className="text-sm font-semibold uppercase tracking-wider text-[var(--primary)]">
           Saved game
         </p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-stone-950 sm:text-3xl">
+        <h1 className="mt-2 text-2xl font-bold tracking-tight text-[var(--on-surface)] sm:text-3xl">
           {view === "success" ? gameLabel : "Review your mistakes"}
         </h1>
-        <p className="mt-2 text-sm text-stone-600">
+        <p className="mt-2 text-sm text-[var(--on-surface-variant)]">
           Analysis from your archive — same view as a fresh import.
         </p>
         {resultTone && view === "success" && (

@@ -17,6 +17,7 @@ export interface MoveIssue {
   eval_after_played_cp: number;
   centipawn_loss: number;
   category: MistakeCategory;
+  tactical_tags?: string[];
   missed_mate?: boolean;
   note?: string | null;
 }

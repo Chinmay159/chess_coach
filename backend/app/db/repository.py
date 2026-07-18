@@ -66,7 +66,7 @@ def list_games_for_user(user_id: str) -> list[StoredGame]:
     with connect() as conn:
         rows = conn.execute(
             """
-            SELECT id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at
             FROM stored_games
             WHERE user_id = ?
             ORDER BY created_at ASC
@@ -157,11 +157,11 @@ def _rows_to_stored_games(rows: list) -> list[StoredGame]:
             MoveHighlight.model_validate(item) for item in highlights_raw
         ]
         games.append(
-                StoredGame(
-                    id=data["id"],
-                    public_id=data["public_id"],
-                    user_id=data["user_id"],
-                    pgn_text=data["pgn_text"],
+            StoredGame(
+                id=data["id"],
+                public_id=data["public_id"],
+                user_id=data["user_id"],
+                pgn_text=data["pgn_text"],
                 player_color=data["player_color"],
                 summary=summary,
                 issues=issues,

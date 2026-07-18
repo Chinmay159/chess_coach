@@ -22,6 +22,29 @@ class TacticalPatterns(BaseModel):
     fork_related_blunders: float
 
 
+class TacticalMotifRates(BaseModel):
+    fork: float
+    pin: float
+    skewer: float
+    double_attack: float
+    discovered_attack: float
+    discovered_check: float
+    double_check: float
+    deflection: float
+    decoy_attraction: float
+    removal_of_defender: float
+    overloading: float
+    interference: float
+    clearance: float
+    zwischenzug: float
+    trapped_piece: float
+    hanging_piece: float
+    back_rank_tactic: float
+    mating_net: float
+    promotion_tactic: float
+    sacrifice: float
+
+
 class StrategicPatterns(BaseModel):
     development_delay_rate: float
     king_safety_issues: float
@@ -41,6 +64,7 @@ class DecisionProfile(BaseModel):
 class BehaviorModel(BaseModel):
     total_games: int
     tactical_patterns: TacticalPatterns
+    tactical_motif_rates: TacticalMotifRates
     strategic_patterns: StrategicPatterns
     conversion_issues: ConversionIssues
     decision_profile: DecisionProfile

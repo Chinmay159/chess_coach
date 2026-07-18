@@ -26,6 +26,7 @@ MATE_CP = 10_000
 # Positions above/below these cp values are treated as clearly winning/losing.
 WINNING_CP = 150
 LOSING_CP = -150
+STRONGLY_WINNING_CP = 500
 
 # When still winning (or still losing), cap how much a single move can hurt metrics.
 MAX_WITHIN_WINNING_LOSS = 80
@@ -36,7 +37,10 @@ MATE_PLY_DRIFT_CP = 12
 
 # Stockfish sometimes reports a huge eval instead of an explicit mate score.
 MATE_LIKE_CP = 9_900
-MISSED_MATE_FAIL_CP = 5
+# UI displays centipawns as pawns, so +4.91 is 491 cp. Treat mate-like
+# evals dropping below +10.00 pawns as missed forced mate.
+MISSED_MATE_SINGLE_DIGIT_PAWN_CP = 999
+MISSED_MATE_BLUNDER_CP = BLUNDER_CP
 
 # "Spectacular" is intentionally rare: an engine-approved sacrifice from a
 # non-winning position that still leaves the player objectively safe.
@@ -57,6 +61,39 @@ PIECE_VALUES_CP = {
     chess.QUEEN: 900,
 }
 
+PIN_ANCHOR_NAMES = {
+    chess.KING: "king",
+    chess.QUEEN: "queen",
+    chess.ROOK: "rook",
+}
+
+FORK_TARGET_NAMES = {
+    chess.KING: "king",
+    chess.QUEEN: "queen",
+    chess.ROOK: "rook",
+    chess.BISHOP: "bishop",
+    chess.KNIGHT: "knight",
+}
+
+SKEWER_TARGET_NAMES = {
+    chess.KING: "king",
+    chess.QUEEN: "queen",
+    chess.ROOK: "rook",
+    chess.BISHOP: "bishop",
+    chess.KNIGHT: "knight",
+}
+
+RAY_DIRECTIONS = (
+    (0, 1),
+    (1, 1),
+    (1, 0),
+    (1, -1),
+    (0, -1),
+    (-1, -1),
+    (-1, 0),
+    (-1, 1),
+)
+
 
 @dataclass(frozen=True)
 class EvalSnapshot:
@@ -66,8 +103,324 @@ class EvalSnapshot:
     mate: int | None  # >0 player delivers mate in N; <0 player gets mated in N
 
 
+@dataclass(frozen=True)
+class PinContext:
+    pinned_square: chess.Square
+    pinned_piece: chess.Piece
+    anchor_piece: chess.Piece
+    attacker_piece: chess.Piece
+
+
+@dataclass(frozen=True)
+class ForkContext:
+    attacker_piece: chess.Piece
+    target_pieces: tuple[chess.Piece, ...]
+
+
+@dataclass(frozen=True)
+class SkewerContext:
+    attacker_piece: chess.Piece
+    front_piece: chess.Piece
+    back_piece: chess.Piece
+
+
 def _chess_color(player_color: str) -> chess.Color:
     return chess.WHITE if player_color == "white" else chess.BLACK
+
+
+def _square_after_step(square: chess.Square, file_step: int, rank_step: int) -> chess.Square | None:
+    file = chess.square_file(square) + file_step
+    rank = chess.square_rank(square) + rank_step
+    if file < 0 or file > 7 or rank < 0 or rank > 7:
+        return None
+    return chess.square(file, rank)
+
+
+def _slider_matches_direction(piece: chess.Piece, file_step: int, rank_step: int) -> bool:
+    diagonal = file_step != 0 and rank_step != 0
+    if piece.piece_type == chess.QUEEN:
+        return True
+    if diagonal:
+        return piece.piece_type == chess.BISHOP
+    return piece.piece_type == chess.ROOK
+
+
+def _pin_contexts(board: chess.Board, player: chess.Color) -> dict[chess.Square, PinContext]:
+    contexts: dict[chess.Square, PinContext] = {}
+    for anchor_square, anchor_piece in board.piece_map().items():
+        if anchor_piece.color != player or anchor_piece.piece_type not in PIN_ANCHOR_NAMES:
+            continue
+
+        for file_step, rank_step in RAY_DIRECTIONS:
+            candidate_square: chess.Square | None = None
+            square = _square_after_step(anchor_square, file_step, rank_step)
+
+            while square is not None:
+                piece = board.piece_at(square)
+                if piece is None:
+                    square = _square_after_step(square, file_step, rank_step)
+                    continue
+
+                if candidate_square is None:
+                    if piece.color != player or piece.piece_type == chess.KING:
+                        break
+                    candidate_square = square
+                    pinned_piece = piece
+                    square = _square_after_step(square, file_step, rank_step)
+                    continue
+
+                if piece.color != player and _slider_matches_direction(piece, file_step, rank_step):
+                    contexts[candidate_square] = PinContext(
+                        pinned_square=candidate_square,
+                        pinned_piece=pinned_piece,
+                        anchor_piece=anchor_piece,
+                        attacker_piece=piece,
+                    )
+                break
+
+    return contexts
+
+
+def _pin_tactic_note(context: PinContext) -> str:
+    pinned = chess.piece_name(context.attacker_piece.piece_type)
+    anchor = PIN_ANCHOR_NAMES.get(context.anchor_piece.piece_type, "valuable piece")
+    pinned_piece = chess.piece_name(context.pinned_piece.piece_type)
+    return f"Your {pinned_piece} was pinned, preventing you from moving it. An enemy {pinned} was pinning it to your {anchor}."
+
+
+def _pin_tactical_tags(
+    board_before: chess.Board,
+    played_move: chess.Move,
+    best_move: chess.Move,
+    player: chess.Color,
+) -> tuple[list[str], str | None]:
+    contexts = _pin_contexts(board_before, player)
+    if not contexts:
+        return [], None
+
+    context = contexts.get(played_move.from_square) or contexts.get(best_move.from_square)
+    if context is None:
+        return [], None
+
+    return ["pin"], _pin_tactic_note(context)
+
+
+def _fork_context(
+    board_before: chess.Board,
+    candidate_move: chess.Move,
+    player: chess.Color,
+) -> ForkContext | None:
+    board_after = board_before.copy()
+    board_after.push(candidate_move)
+
+    attacker = board_after.piece_at(candidate_move.to_square)
+    if attacker is None or attacker.color != player:
+        return None
+
+    targets: list[chess.Piece] = []
+    for square in board_after.attacks(candidate_move.to_square):
+        piece = board_after.piece_at(square)
+        if (
+            piece is not None
+            and piece.color != player
+            and piece.piece_type in FORK_TARGET_NAMES
+        ):
+            targets.append(piece)
+
+    if len(targets) < 2:
+        return None
+
+    targets.sort(
+        key=lambda piece: MATE_CP if piece.piece_type == chess.KING else PIECE_VALUES_CP[piece.piece_type],
+        reverse=True,
+    )
+    return ForkContext(attacker_piece=attacker, target_pieces=tuple(targets[:2]))
+
+
+def _fork_tactic_note(context: ForkContext) -> str:
+    attacker = chess.piece_name(context.attacker_piece.piece_type)
+    target_names = [
+        FORK_TARGET_NAMES.get(piece.piece_type, chess.piece_name(piece.piece_type))
+        for piece in context.target_pieces
+    ]
+    return f"You missed a fork: your {attacker} could have attacked their {target_names[0]} and {target_names[1]} at the same time."
+
+
+def _piece_value_for_tactic(piece: chess.Piece) -> int:
+    if piece.piece_type == chess.KING:
+        return MATE_CP
+    return PIECE_VALUES_CP.get(piece.piece_type, 0)
+
+
+def _fork_tactical_tags(
+    board_before: chess.Board,
+    played_move: chess.Move,
+    best_move: chess.Move,
+    player: chess.Color,
+) -> tuple[list[str], str | None]:
+    best_context = _fork_context(board_before, best_move, player)
+    if best_context is None:
+        return [], None
+
+    played_context = _fork_context(board_before, played_move, player)
+    if played_context is not None:
+        return [], None
+
+    return ["fork"], _fork_tactic_note(best_context)
+
+
+def _opponent_fork_tactic_note(context: ForkContext) -> str:
+    attacker = chess.piece_name(context.attacker_piece.piece_type)
+    target_names = [
+        FORK_TARGET_NAMES.get(piece.piece_type, chess.piece_name(piece.piece_type))
+        for piece in context.target_pieces
+    ]
+    return f"Your move allowed a fork: their {attacker} can attack your {target_names[0]} and {target_names[1]} at the same time."
+
+
+def _opponent_fork_tactical_tags(
+    board_after_played: chess.Board,
+    opponent_reply: chess.Move | None,
+    player: chess.Color,
+) -> tuple[list[str], str | None]:
+    if opponent_reply is None:
+        return [], None
+
+    context = _fork_context(board_after_played, opponent_reply, not player)
+    if context is None:
+        return [], None
+
+    return ["missed_fork"], _opponent_fork_tactic_note(context)
+
+
+def _skewer_context(
+    board_before: chess.Board,
+    candidate_move: chess.Move,
+    player: chess.Color,
+) -> SkewerContext | None:
+    board_after = board_before.copy()
+    board_after.push(candidate_move)
+
+    attacker = board_after.piece_at(candidate_move.to_square)
+    if (
+        attacker is None
+        or attacker.color != player
+        or attacker.piece_type not in (chess.BISHOP, chess.ROOK, chess.QUEEN)
+    ):
+        return None
+
+    for file_step, rank_step in RAY_DIRECTIONS:
+        if not _slider_matches_direction(attacker, file_step, rank_step):
+            continue
+
+        front_piece: chess.Piece | None = None
+        square = _square_after_step(candidate_move.to_square, file_step, rank_step)
+
+        while square is not None:
+            piece = board_after.piece_at(square)
+            if piece is None:
+                square = _square_after_step(square, file_step, rank_step)
+                continue
+
+            if piece.color == player:
+                break
+
+            if front_piece is None:
+                if piece.piece_type not in SKEWER_TARGET_NAMES:
+                    break
+                front_piece = piece
+                square = _square_after_step(square, file_step, rank_step)
+                continue
+
+            if piece.piece_type in SKEWER_TARGET_NAMES and _piece_value_for_tactic(front_piece) >= _piece_value_for_tactic(piece):
+                return SkewerContext(
+                    attacker_piece=attacker,
+                    front_piece=front_piece,
+                    back_piece=piece,
+                )
+            break
+
+    return None
+
+
+def _skewer_tactic_note(context: SkewerContext) -> str:
+    attacker = chess.piece_name(context.attacker_piece.piece_type)
+    front = SKEWER_TARGET_NAMES.get(context.front_piece.piece_type, chess.piece_name(context.front_piece.piece_type))
+    back = SKEWER_TARGET_NAMES.get(context.back_piece.piece_type, chess.piece_name(context.back_piece.piece_type))
+    return f"You missed a skewer: your {attacker} could have attacked their {front}, with their {back} lined up behind it."
+
+
+def _skewer_tactical_tags(
+    board_before: chess.Board,
+    played_move: chess.Move,
+    best_move: chess.Move,
+    player: chess.Color,
+) -> tuple[list[str], str | None]:
+    best_context = _skewer_context(board_before, best_move, player)
+    if best_context is None:
+        return [], None
+
+    played_context = _skewer_context(board_before, played_move, player)
+    if played_context is not None:
+        return [], None
+
+    return ["skewer"], _skewer_tactic_note(best_context)
+
+
+def _opponent_skewer_tactic_note(context: SkewerContext) -> str:
+    attacker = chess.piece_name(context.attacker_piece.piece_type)
+    front = SKEWER_TARGET_NAMES.get(context.front_piece.piece_type, chess.piece_name(context.front_piece.piece_type))
+    back = SKEWER_TARGET_NAMES.get(context.back_piece.piece_type, chess.piece_name(context.back_piece.piece_type))
+    return f"Your move allowed a skewer: their {attacker} can attack your {front}, with your {back} lined up behind it."
+
+
+def _opponent_skewer_tactical_tags(
+    board_after_played: chess.Board,
+    opponent_reply: chess.Move | None,
+    player: chess.Color,
+) -> tuple[list[str], str | None]:
+    if opponent_reply is None:
+        return [], None
+
+    context = _skewer_context(board_after_played, opponent_reply, not player)
+    if context is None:
+        return [], None
+
+    return ["missed_skewer"], _opponent_skewer_tactic_note(context)
+
+
+def _tactical_tags_and_note(
+    board_before: chess.Board,
+    board_after_played: chess.Board,
+    played_move: chess.Move,
+    best_move: chess.Move,
+    opponent_reply: chess.Move | None,
+    player: chess.Color,
+) -> tuple[list[str], str | None]:
+    tags: list[str] = []
+    note: str | None = None
+
+    def add_result(next_tags: list[str], next_note: str | None) -> None:
+        nonlocal note
+        for tag in next_tags:
+            if tag not in tags:
+                tags.append(tag)
+        if note is None and next_note is not None:
+            note = next_note
+
+    for next_tags, next_note in (
+        _pin_tactical_tags(board_before, played_move, best_move, player),
+        _fork_tactical_tags(board_before, played_move, best_move, player),
+        _skewer_tactical_tags(board_before, played_move, best_move, player),
+    ):
+        add_result(next_tags, next_note)
+
+    if "fork" not in tags:
+        add_result(*_opponent_fork_tactical_tags(board_after_played, opponent_reply, player))
+    if "skewer" not in tags:
+        add_result(*_opponent_skewer_tactical_tags(board_after_played, opponent_reply, player))
+
+    return tags, note
 
 
 def _score_for_player(pov: chess.engine.PovScore, player: chess.Color) -> chess.engine.Score:
@@ -96,6 +449,19 @@ def _snapshot_after_move(
     return _snapshot_from_score(_score_for_player(info["score"], player))
 
 
+def _snapshot_and_best_move(
+    board: chess.Board,
+    engine: chess.engine.SimpleEngine,
+    depth: int,
+    player_color: str,
+) -> tuple[EvalSnapshot, chess.Move | None]:
+    info = engine.analyse(board, chess.engine.Limit(depth=depth))
+    player = _chess_color(player_color)
+    pv = info.get("pv") or []
+    best_move = pv[0] if pv else None
+    return _snapshot_from_score(_score_for_player(info["score"], player)), best_move
+
+
 def _outcome(snapshot: EvalSnapshot) -> str:
     if snapshot.mate is not None:
         if snapshot.mate > 0:
@@ -121,6 +487,8 @@ def _effective_centipawn_loss(best: EvalSnapshot, played: EvalSnapshot) -> int:
     raw_loss = best.cp - played.cp
 
     if best_outcome == "winning" and played_outcome == "winning":
+        if played.cp < STRONGLY_WINNING_CP:
+            return max(0, raw_loss)
         if (
             best.mate is not None
             and played.mate is not None
@@ -166,15 +534,17 @@ def _best_is_mate_like(best: EvalSnapshot) -> bool:
 def _missed_mate_note(best: EvalSnapshot, played: EvalSnapshot) -> str | None:
     if not _best_is_mate_like(best):
         return None
-    if played.cp > MISSED_MATE_FAIL_CP:
+    if played.cp > MISSED_MATE_SINGLE_DIGIT_PAWN_CP:
         return None
-    return "You had mate on the board, but this move turned it into a losing position."
+    return "You had mate on the board, but this move let the opponent escape the forced mate."
 
 
 def _mate_like_centipawn_loss(best: EvalSnapshot, played: EvalSnapshot) -> int | None:
     if not _best_is_mate_like(best):
         return None
-    if played.cp > MISSED_MATE_FAIL_CP:
+    if played.cp <= MISSED_MATE_SINGLE_DIGIT_PAWN_CP:
+        return MISSED_MATE_BLUNDER_CP
+    if played.cp > MISSED_MATE_SINGLE_DIGIT_PAWN_CP:
         return min(max(0, best.cp - played.cp), MAX_WITHIN_WINNING_LOSS)
     return None
 
@@ -317,7 +687,7 @@ def analyze_game(
 
             board_played = board.copy()
             board_played.push(move)
-            eval_after_played = _snapshot_after_move(
+            eval_after_played, opponent_reply = _snapshot_and_best_move(
                 board_played, engine, depth, player_color
             )
 
@@ -331,6 +701,18 @@ def analyze_game(
             missed_mate_note = _missed_mate_note(eval_after_best, eval_after_played)
 
             if category is not None:
+                if missed_mate_note is not None:
+                    tactical_tags: list[str] = []
+                    tactic_note = None
+                else:
+                    tactical_tags, tactic_note = _tactical_tags_and_note(
+                        board_before=board,
+                        board_after_played=board_played,
+                        played_move=move,
+                        best_move=best_move,
+                        opponent_reply=opponent_reply,
+                        player=_chess_color(player_color),
+                    )
                 issues.append(
                     MoveIssue(
                         move_number=_full_move_number(ply),
@@ -343,8 +725,9 @@ def analyze_game(
                         eval_after_played_cp=eval_after_played.cp,
                         centipawn_loss=centipawn_loss,
                         category=category,
+                        tactical_tags=tactical_tags,
                         missed_mate=missed_mate_note is not None,
-                        note=missed_mate_note,
+                        note=missed_mate_note or tactic_note,
                     )
                 )
             else:

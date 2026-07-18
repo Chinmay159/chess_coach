@@ -19,6 +19,10 @@ import type { PlayerProfile } from "@/types/profile";
 
 type ViewState = "idle" | "loading" | "success" | "error";
 
+function hasCurrentProfileShape(profile: PlayerProfile): boolean {
+  return typeof profile.win_rate === "number";
+}
+
 export default function ProfilePage() {
   const { user } = useAuth();
   const [view, setView] = useState<ViewState>("idle");
@@ -39,7 +43,7 @@ export default function ProfilePage() {
 
     const cacheKey = `chess-coach:profile:${userId}`;
     const cached = readCachedView<PlayerProfile>(cacheKey);
-    if (cached) {
+    if (cached && hasCurrentProfileShape(cached.data)) {
       setProfile(cached.data);
       setView("success");
       setCacheMeta(cached.meta);
@@ -54,7 +58,7 @@ export default function ProfilePage() {
         };
         setCacheMeta(nextMeta);
 
-        if (cached && isSameMeta(cached.meta, nextMeta)) {
+        if (cached && hasCurrentProfileShape(cached.data) && isSameMeta(cached.meta, nextMeta)) {
           setProfile(cached.data);
           setView("success");
         } else {
@@ -137,7 +141,7 @@ export default function ProfilePage() {
               type="button"
               onClick={handleGenerate}
               disabled={view === "loading"}
-              className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-6 py-3 text-sm font-bold text-white shadow-md shadow-emerald-900/15 transition hover:bg-[var(--primary-container)] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-6 py-3 text-sm font-bold text-[var(--on-primary)] shadow-md shadow-emerald-900/15 transition hover:bg-[var(--primary-container)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <span className="material-symbols-outlined text-xl">person_search</span>
               Generate My Profile

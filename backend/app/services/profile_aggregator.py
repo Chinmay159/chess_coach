@@ -32,6 +32,15 @@ def _player_move_count(pgn_text: str, player_color: str) -> int:
     return ply_count // 2
 
 
+def _is_player_win(game: StoredGame) -> bool:
+    result = game.summary.result
+    if result == "1-0":
+        return game.player_color == "white"
+    if result == "0-1":
+        return game.player_color == "black"
+    return False
+
+
 def _calculate_error_trend(games: list[StoredGame]) -> list[DailyMetrics]:
     games_by_day = defaultdict(list)
     for game in games:
@@ -73,6 +82,7 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
         return PlayerProfile(
             total_games=0,
             spectacular_moves=0,
+            win_rate=0.0,
             avg_centipawn_loss=0.0,
             blunder_rate=0.0,
             mistake_rate=0.0,
@@ -87,6 +97,7 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
     total_player_moves = 0
     total_centipawn_loss = 0
     spectacular_moves = 0
+    wins = 0
     category_counts: Counter[MistakeCategory] = Counter()
     phase_counts: Counter[GamePhase] = Counter()
 
@@ -94,6 +105,8 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
         moves = _player_move_count(game.pgn_text, game.player_color)
         total_player_moves += moves
         spectacular_moves += len(game.highlights)
+        if _is_player_win(game):
+            wins += 1
 
         for issue in game.issues:
             total_centipawn_loss += issue.centipawn_loss
@@ -137,6 +150,7 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
     return PlayerProfile(
         total_games=len(games),
         spectacular_moves=spectacular_moves,
+        win_rate=round(wins / len(games), 4),
         avg_centipawn_loss=round(avg_centipawn_loss, 1),
         blunder_rate=round(blunder_rate, 4),
         mistake_rate=round(mistake_rate, 4),

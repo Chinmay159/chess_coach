@@ -13,6 +13,7 @@ export interface DailyMetrics {
 export interface PlayerProfile {
   total_games: number;
   spectacular_moves?: number;
+  win_rate: number;
   avg_centipawn_loss: number;
   blunder_rate: number;
   mistake_rate: number;

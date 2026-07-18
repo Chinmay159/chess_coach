@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/AuthProvider";
 
@@ -19,6 +19,23 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
   const email = user?.email ?? "Signed in";
   const initial = email.charAt(0).toUpperCase();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(() => {
+    const storedTheme = window.localStorage.getItem("secondmove:theme");
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const shouldUseDark = storedTheme ? storedTheme === "dark" : prefersDark;
+
+    setDarkMode(shouldUseDark);
+    document.documentElement.classList.toggle("dark", shouldUseDark);
+  }, []);
+
+  function handleThemeToggle() {
+    const nextDarkMode = !darkMode;
+    setDarkMode(nextDarkMode);
+    document.documentElement.classList.toggle("dark", nextDarkMode);
+    window.localStorage.setItem("secondmove:theme", nextDarkMode ? "dark" : "light");
+  }
 
   function isActive(href: string) {
     if (href === "/") {
@@ -32,22 +49,19 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
       {user && (
         <aside className="fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col gap-2 border-r border-[var(--outline-variant)] bg-[var(--surface-container-low)] p-4 md:flex">
           <Link href="/" className="mb-4 flex items-center gap-3 px-3 py-6">
-            <span className="material-symbols-outlined flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--primary)] text-white">
-              strategy
+            <span className="material-symbols-outlined flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--on-primary)]">
+              chess
             </span>
             <span>
               <span className="block font-display text-2xl font-bold text-[var(--primary)]">
                 SecondMove
-              </span>
-              <span className="block text-xs font-medium text-[var(--on-surface-variant)]">
-                Premium Analytics
               </span>
             </span>
           </Link>
 
           <Link
             href="/"
-            className="mb-5 flex items-center justify-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-950/15 transition hover:bg-[var(--primary-container)]"
+            className="mb-5 flex items-center justify-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-3 text-sm font-bold text-[var(--on-primary)] shadow-lg shadow-emerald-950/15 transition hover:bg-[var(--primary-container)]"
           >
             <span className="material-symbols-outlined text-xl">add</span>
             New Analysis
@@ -95,7 +109,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
         {user && (
           <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[var(--outline-variant)] bg-[var(--surface)]/95 px-4 shadow-[0_4px_20px_rgba(45,90,39,0.05)] backdrop-blur sm:px-6 lg:px-12">
             <Link href="/" className="flex items-center gap-2 md:hidden">
-              <span className="material-symbols-outlined text-[var(--primary)]">strategy</span>
+              <span className="material-symbols-outlined text-[var(--primary)]">chess</span>
               <span className="font-display text-xl font-bold text-[var(--primary)]">
                 SecondMove
               </span>
@@ -135,6 +149,18 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
 
               <button
                 type="button"
+                onClick={handleThemeToggle}
+                className="rounded-full p-2 text-[var(--on-surface-variant)] transition hover:bg-[var(--surface-container)] hover:text-[var(--primary)]"
+                aria-label={darkMode ? "Use light mode" : "Use dark mode"}
+                title={darkMode ? "Use light mode" : "Use dark mode"}
+              >
+                <span className="material-symbols-outlined">
+                  {darkMode ? "light_mode" : "dark_mode"}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 className="hidden rounded-full p-2 text-[var(--on-surface-variant)] transition hover:bg-[var(--surface-container)] hover:text-[var(--primary)] sm:block"
                 aria-label="Notifications"
               >
@@ -149,7 +175,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
                   aria-expanded={menuOpen}
                   aria-haspopup="menu"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--outline-variant)] bg-white text-sm font-bold text-[var(--primary)]">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] text-sm font-bold text-[var(--primary)]">
                     {initial}
                   </span>
                   <span className="hidden truncate text-sm font-semibold text-[var(--on-surface)] sm:block">
@@ -161,13 +187,13 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
                 {menuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 z-50 mt-2 w-56 rounded-xl border border-[var(--outline-variant)] bg-white p-1 shadow-xl shadow-emerald-950/15"
+                    className="absolute right-0 z-50 mt-2 w-56 rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-1 shadow-xl shadow-emerald-950/15"
                   >
                     <Link
                       href="/profile"
                       role="menuitem"
                       onClick={() => setMenuOpen(false)}
-                      className="block rounded-lg px-3 py-2 text-sm font-semibold text-stone-700 transition hover:bg-emerald-50 hover:text-emerald-800"
+                      className="block rounded-lg px-3 py-2 text-sm font-semibold text-[var(--on-surface)] transition hover:bg-[var(--surface-container)] hover:text-[var(--primary)]"
                     >
                       Player profile
                     </Link>
@@ -178,7 +204,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
                         setMenuOpen(false);
                         void signOut();
                       }}
-                      className="block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-stone-700 transition hover:bg-red-50 hover:text-red-700"
+                      className="block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--on-surface)] transition hover:bg-[var(--surface-container)] hover:text-[var(--blunder-red)]"
                     >
                       Sign out
                     </button>

@@ -136,7 +136,7 @@ export default function BehaviorPage() {
               type="button"
               onClick={handleAnalyze}
               disabled={view === "loading"}
-              className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-6 py-3 text-sm font-bold text-white shadow-md shadow-emerald-900/15 transition hover:bg-[var(--primary-container)] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-6 py-3 text-sm font-bold text-[var(--on-primary)] shadow-md shadow-emerald-900/15 transition hover:bg-[var(--primary-container)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <span className="material-symbols-outlined text-xl">psychology</span>
               Analyze My Play Style

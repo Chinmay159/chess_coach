@@ -18,7 +18,10 @@ export default function UploadForm({ onAnalyze, disabled }: UploadFormProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [pgnText, setPgnText] = useState("");
   const [playerColor, setPlayerColor] = useState<PlayerColor>("white");
+  const hasPgnText = pgnText.trim().length > 0;
+  const canAnalyze = hasPgnText || selectedFile !== null;
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null;
@@ -28,6 +31,15 @@ export default function UploadForm({ onAnalyze, disabled }: UploadFormProps) {
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+
+    if (hasPgnText) {
+      const pastedPgn = new File([pgnText.trim()], "pasted-game.pgn", {
+        type: "text/plain",
+      });
+      onAnalyze(pastedPgn, playerColor);
+      return;
+    }
+
     if (selectedFile) {
       onAnalyze(selectedFile, playerColor);
     }
@@ -36,13 +48,13 @@ export default function UploadForm({ onAnalyze, disabled }: UploadFormProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-2xl border border-emerald-800/15 bg-white/85 p-6 shadow-lg shadow-emerald-950/10"
+      className="premium-panel rounded-2xl p-6"
     >
       <fieldset className="border-0 p-0">
-        <legend className="block text-sm font-semibold text-stone-800">
+        <legend className="block text-sm font-semibold text-[var(--on-surface)]">
           Which color did you play?
         </legend>
-        <p className="mt-1 text-sm text-stone-600">
+        <p className="mt-1 text-sm text-[var(--on-surface-variant)]">
           We only report mistakes for the side you choose.
         </p>
         <div className="mt-3 flex gap-2" role="group" aria-label="Player color">
@@ -56,8 +68,8 @@ export default function UploadForm({ onAnalyze, disabled }: UploadFormProps) {
                 onClick={() => setPlayerColor(value)}
                 className={`flex-1 rounded-lg border px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   selected
-                    ? "border-emerald-700 bg-emerald-100 text-emerald-900"
-                    : "border-stone-300 bg-white text-stone-700 hover:border-emerald-500 hover:bg-emerald-50"
+                    ? "border-[var(--primary)] bg-[var(--secondary-container)] text-[var(--primary)]"
+                    : "border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] text-[var(--on-surface-variant)] hover:border-[var(--primary)] hover:text-[var(--primary)]"
                 }`}
               >
                 {label}
@@ -68,16 +80,56 @@ export default function UploadForm({ onAnalyze, disabled }: UploadFormProps) {
       </fieldset>
 
       <label
-        htmlFor="pgn-upload"
-        className="mt-6 block text-sm font-semibold text-stone-800"
+        htmlFor="pgn-text"
+        className="mt-6 block text-sm font-semibold text-[var(--on-surface)]"
       >
-        Upload a PGN file
+        Paste PGN
       </label>
-      <p className="mt-1 text-sm text-stone-600">
-        Export a game from Chess.com or Lichess as PGN, then upload it here.
+      <p className="mt-1 text-sm text-[var(--on-surface-variant)]">
+        Paste a Chess.com or Lichess PGN here for the fastest analysis.
       </p>
 
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <textarea
+        id="pgn-text"
+        value={pgnText}
+        onChange={(event) => setPgnText(event.target.value)}
+        disabled={disabled}
+        rows={10}
+        placeholder={`[Event "Live Chess"]\n[Site "Chess.com"]\n1. e4 e5 2. Nf3 Nc6`}
+        className="mt-4 min-h-56 w-full resize-y rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-3 font-mono text-sm leading-6 text-[var(--on-surface)] shadow-inner shadow-emerald-950/5 outline-none transition placeholder:text-[var(--on-surface-variant)] focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--secondary-container)] disabled:cursor-not-allowed disabled:opacity-50"
+      />
+
+      <div className="mt-5 border-t border-[var(--outline-variant)] pt-5">
+        <label
+          htmlFor="pgn-upload"
+          className="block text-sm font-semibold text-[var(--on-surface)]"
+        >
+          Or upload a PGN file
+        </label>
+        <p className="mt-1 text-sm text-[var(--on-surface-variant)]">
+          File upload is still available if you already exported the game.
+        </p>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={disabled}
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-5 py-3 text-sm font-bold text-[var(--on-surface)] transition hover:border-[var(--primary)] hover:text-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <span className="material-symbols-outlined text-xl">upload_file</span>
+            Choose file
+          </button>
+          <button
+            type="submit"
+            disabled={disabled || !canAnalyze}
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-[var(--primary)] px-5 py-3 text-sm font-bold text-[var(--on-primary)] shadow-md shadow-emerald-900/15 transition hover:bg-[var(--primary-container)] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <span className="material-symbols-outlined text-xl">analytics</span>
+            Analyze game
+          </button>
+        </div>
+
         <input
           ref={inputRef}
           id="pgn-upload"
@@ -85,20 +137,15 @@ export default function UploadForm({ onAnalyze, disabled }: UploadFormProps) {
           accept=".pgn,text/plain"
           onChange={handleFileChange}
           disabled={disabled}
-          className="block w-full text-sm text-stone-700 file:mr-4 file:rounded-lg file:border-0 file:bg-emerald-700 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-emerald-600 disabled:opacity-50"
+          className="sr-only"
         />
-        <button
-          type="submit"
-          disabled={disabled || !selectedFile}
-          className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Analyze game
-        </button>
-      </div>
 
-      {/* {fileName && (
-        <p className="mt-3 text-xs text-stone-500">Selected: {fileName}</p>
-      )} */}
+        {fileName && (
+          <p className="mt-3 rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container)] px-3 py-2 text-xs font-medium text-[var(--on-surface-variant)]">
+            Selected file: {fileName}
+          </p>
+        )}
+      </div>
     </form>
   );
 }

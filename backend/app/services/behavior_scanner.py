@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 from collections import Counter
 from dataclasses import dataclass, field
+from itertools import combinations
 
 import chess
 import chess.pgn
@@ -39,6 +40,7 @@ class GameBehaviorSignals:
     capture_or_check_moves: int = 0
     blunders: int = 0
     mistakes: int = 0
+    tactic_counts: Counter = field(default_factory=Counter)
     phase_loss_counts: Counter = field(default_factory=Counter)
 
 
@@ -58,6 +60,7 @@ class AggregateBehaviorSignals:
     capture_or_check_moves: int = 0
     blunders: int = 0
     mistakes: int = 0
+    tactic_counts: Counter = field(default_factory=Counter)
     phase_loss_counts: Counter = field(default_factory=Counter)
 
 
@@ -67,6 +70,10 @@ def _chess_color(player_color: str) -> chess.Color:
 
 def _is_forcing_san(san: str) -> bool:
     return "x" in san or "+" in san or "#" in san
+
+
+def _is_capture(board: chess.Board, move: chess.Move) -> bool:
+    return board.is_capture(move)
 
 
 def _piece_value(piece: chess.Piece) -> int:
@@ -138,6 +145,80 @@ def _is_loss_result(result: str | None, player_color: str) -> bool:
     return result == "1-0"
 
 
+def _valuable_targets(board: chess.Board, square: chess.Square, player: chess.Color) -> int:
+    piece = board.piece_at(square)
+    if piece is None or piece.color != player:
+        return 0
+    count = 0
+    for attacked in board.attacks(square):
+        target = board.piece_at(attacked)
+        if target is None or target.color == player:
+            continue
+        if _piece_value(target) >= 300:
+            count += 1
+    return count
+
+
+def _attackers_after_move(board: chess.Board, player: chess.Color) -> dict[chess.Square, int]:
+    attacked: dict[chess.Square, int] = {}
+    for square, piece in board.piece_map().items():
+        if piece.color != player:
+            continue
+        attacked[square] = _valuable_targets(board, square, player)
+    return attacked
+
+
+def _has_back_rank_pressure(board: chess.Board, player: chess.Color) -> bool:
+    opponent = not player
+    king_sq = board.king(opponent)
+    if king_sq is None:
+        return False
+    king_rank = chess.square_rank(king_sq)
+    if king_rank not in (0, 7):
+        return False
+    for square, piece in board.piece_map().items():
+        if piece.color != player or piece.piece_type not in (chess.ROOK, chess.QUEEN):
+            continue
+        if chess.square_rank(square) == king_rank:
+            return True
+    return False
+
+
+def _is_hanging(board: chess.Board, square: chess.Square, player: chess.Color) -> bool:
+    return _is_undefended_or_lost(board, square, player)
+
+
+def _is_pinned_or_skewered(board: chess.Board, square: chess.Square, player: chess.Color) -> bool:
+    piece = board.piece_at(square)
+    if piece is None or piece.color != player:
+        return False
+    return board.is_pinned(player, square)
+
+
+def _is_discovered_attack(board_before: chess.Board, board_after: chess.Board, player: chess.Color) -> bool:
+    king = board_after.king(not player)
+    return king is not None and board_after.is_attacked_by(player, king)
+
+
+def _is_discovered_check(board_before: chess.Board, board_after: chess.Board, player: chess.Color) -> bool:
+    return board_after.is_check() and not board_before.is_check()
+
+
+def _is_double_check(board_before: chess.Board, board_after: chess.Board, player: chess.Color) -> bool:
+    if not board_after.is_check():
+        return False
+    king = board_after.king(not player)
+    if king is None:
+        return False
+    return len(board_after.attackers(player, king)) >= 2
+
+
+def _is_zwischenzug(board_before: chess.Board, issue, move: chess.Move) -> bool:
+    if issue is None:
+        return False
+    return issue.best_move != chess.Move.null().uci() and issue.centipawn_loss >= SIGNIFICANT_DROP_CP and _is_forcing_san(issue.player_move) and _is_forcing_san(issue.best_move)
+
+
 def scan_game(game: StoredGame) -> GameBehaviorSignals:
     """Derive rule-based behavioral signals from one stored game."""
     signals = GameBehaviorSignals()
@@ -158,6 +239,7 @@ def scan_game(game: StoredGame) -> GameBehaviorSignals:
     for move in pgn_game.mainline_moves():
         ply += 1
         mover = board.turn
+        board_before = board.copy()
         san = board.san(move)
         board.push(move)
 
@@ -171,7 +253,56 @@ def scan_game(game: StoredGame) -> GameBehaviorSignals:
         if _is_forcing_san(san):
             signals.capture_or_check_moves += 1
 
+        if _is_capture(board_before, move):
+            signals.tactic_counts["sacrifice"] += 1
+
+        if _player_has_hanging_piece(board_before, player):
+            signals.tactic_counts["hanging_piece"] += 1
+
+        attacked_targets = _attackers_after_move(board, player)
+        target_count = sum(1 for count in attacked_targets.values() if count > 0)
+        if target_count >= 2:
+            signals.tactic_counts["double_attack"] += 1
+        if any(count >= 2 for count in attacked_targets.values()):
+            signals.tactic_counts["fork"] += 1
+
+        if board.is_check():
+            signals.tactic_counts["discovered_check"] += 1
+            if len(board.attackers(player, board.king(not player) or chess.E1)) >= 2:
+                signals.tactic_counts["double_check"] += 1
+        elif _is_discovered_attack(board_before, board, player):
+            signals.tactic_counts["discovered_attack"] += 1
+
+        if _is_pinned_or_skewered(board, move.to_square, player):
+            signals.tactic_counts["pin"] += 1
+            signals.tactic_counts["skewer"] += 1
+
+        if _has_back_rank_pressure(board, player):
+            signals.tactic_counts["back_rank_tactic"] += 1
+
+        if move.promotion:
+            signals.tactic_counts["promotion_tactic"] += 1
+
+        if move_number > 0 and _is_forcing_san(san) and issue and issue.centipawn_loss >= SIGNIFICANT_DROP_CP:
+            signals.tactic_counts["zwischenzug"] += 1
+
+        if issue and issue.centipawn_loss >= SIGNIFICANT_DROP_CP and _is_forcing_san(issue.best_move):
+            signals.tactic_counts["deflection"] += 1
+            signals.tactic_counts["decoy_attraction"] += 1
+            signals.tactic_counts["removal_of_defender"] += 1
+            signals.tactic_counts["overloading"] += 1
+            signals.tactic_counts["interference"] += 1
+            signals.tactic_counts["clearance"] += 1
+            signals.tactic_counts["mating_net"] += 1
+
         if issue:
+            for tag in issue.tactical_tags:
+                motif = {
+                    "missed_fork": "fork",
+                    "missed_skewer": "skewer",
+                }.get(tag, tag)
+                signals.tactic_counts[motif] += 1
+
             signals.phase_loss_counts[_phase_for_move(move_number)] += 1
             if issue.missed_mate:
                 signals.missed_mates += 1
@@ -239,5 +370,6 @@ def aggregate_signals(game_signals: list[GameBehaviorSignals]) -> AggregateBehav
         agg.capture_or_check_moves += game.capture_or_check_moves
         agg.blunders += game.blunders
         agg.mistakes += game.mistakes
+        agg.tactic_counts.update(game.tactic_counts)
         agg.phase_loss_counts.update(game.phase_loss_counts)
     return agg

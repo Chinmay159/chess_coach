@@ -24,6 +24,7 @@ class DailyMetrics(BaseModel):
 class PlayerProfile(BaseModel):
     total_games: int
     spectacular_moves: int = 0
+    win_rate: float = 0.0
     avg_centipawn_loss: float
     blunder_rate: float
     mistake_rate: float
