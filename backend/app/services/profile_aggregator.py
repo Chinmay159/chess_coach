@@ -13,11 +13,17 @@ TACTIC_SEVERE_WEAKNESS_RATE = 0.02
 TACTIC_WEAKNESS_MIN_COUNT = 2
 
 TACTIC_LABELS = {
+    "checkmate": "Checkmate",
     "fork": "Fork",
     "pin": "Pin",
     "skewer": "Skewer",
     "hanging_piece": "Hanging Piece",
     "back_rank_tactic": "Back-Rank Mate",
+    "promotion_tactic": "Promotion Tactic",
+    "sacrifice": "Sacrifice",
+    "removal_of_defender": "Removal of the Defender",
+    "discovered_attack": "Discovered Attack",
+    "double_check": "Double Check",
 }
 
 TACTIC_TAG_ALIASES = {
@@ -128,24 +134,48 @@ def _tactic_weakness_message(
     severity = "blunder" if blunders > 0 else "miss"
     messages = {
         "fork": {
-            "blunder": "Forks are costing you material. Before committing to a move, scan whether one enemy piece can attack two of your valuable pieces next turn.",
-            "miss": "Fork opportunities are slipping by. Look for knight jumps, queen checks, and forcing moves that attack two targets at once.",
+            "blunder": "Forks are costing you material. Before every move, do a quick two-target scan: can a knight, queen, bishop, rook, or pawn attack two important pieces after you move?",
+            "miss": "Fork opportunities are slipping by. When you have a check or capture available, pause to see whether the same move also attacks a queen, rook, or loose minor piece.",
+        },
+        "checkmate": {
+            "blunder": "Mate threats are deciding games against you. Before choosing a plan, list the opponent's forcing checks and confirm your king has an escape square or a defender.",
+            "miss": "Forced mates are being missed. When the enemy king is exposed, check candidate moves in this order: checks first, then captures, then threats.",
         },
         "pin": {
-            "blunder": "Pins are causing serious damage. Before moving a pinned piece, ask what it was shielding and whether moving it exposes another piece.",
-            "miss": "Pin patterns are being missed. Look down bishop, rook, and queen lines for pieces stuck in front of higher-value targets.",
+            "blunder": "Pins are causing material loss. Before moving a pinned piece, ask exactly what sits behind it and whether moving exposes your king, queen, or rook.",
+            "miss": "Pin chances are being missed. Look down open files and diagonals for enemy pieces stuck in front of a king, queen, or rook.",
         },
         "skewer": {
-            "blunder": "Skewers are hurting your positions. Keep your king, queen, and rooks from lining up on open files and diagonals.",
-            "miss": "Skewer chances are being missed. When a valuable piece sits in front of another piece, check rook, bishop, and queen lines.",
+            "blunder": "Skewers are hurting your positions. Avoid lining up your king, queen, and rooks on open files or diagonals where a slider can chase the front piece away.",
+            "miss": "Skewer chances are being missed. When a valuable enemy piece sits in front of another target, inspect rook, bishop, and queen lines before settling for a quieter move.",
         },
         "hanging_piece": {
-            "blunder": "Loose pieces are becoming blunders. Count attackers and defenders before moving, especially when a piece would have more attackers than protection.",
-            "miss": "You are missing loose enemy pieces. After every forcing move, check whether an opponent piece has more attackers than defenders.",
+            "blunder": "Loose pieces are turning into lost material. Count attackers and defenders before you move a piece onto a square or leave one behind.",
+            "miss": "You are missing loose enemy pieces. After checks and captures, scan for opponent pieces with more attackers than defenders and take the free material when it is safe.",
         },
         "back_rank_tactic": {
-            "blunder": "Back-rank mates are a real danger. Make space for your king and watch for rook or queen entries on the first or eighth rank.",
-            "miss": "Back-rank mate chances are being missed. When the enemy king is boxed in by its own pawns, scan rook and queen checks on the back rank.",
+            "blunder": "Back-rank mates are a real danger. Create luft for your king and watch rook or queen entries onto your first or eighth rank.",
+            "miss": "Back-rank mate chances are being missed. When the enemy king is trapped by its own pawns, scan rook and queen checks on the back rank before anything else.",
+        },
+        "promotion_tactic": {
+            "blunder": "Promotion tactics are deciding endgames against you. Track passed pawns on the seventh or second rank before making any quiet move.",
+            "miss": "Promotion chances are slipping by. In pawn races and endgames, check immediate promotions and promotion-with-check before slower king moves.",
+        },
+        "sacrifice": {
+            "blunder": "Sacrifice patterns are hurting you. Before accepting or allowing a sacrifice, calculate the forced follow-up: checks, recaptures, and exposed king lines.",
+            "miss": "Sound sacrifices are being missed. When a capture appears to give up material, calculate whether the follow-up wins the king, queen, or decisive activity.",
+        },
+        "removal_of_defender": {
+            "blunder": "Defenders are being removed from your position. Before recapturing or moving a guard, ask what piece it was protecting behind it.",
+            "miss": "Removal-of-defender chances are being missed. Look for captures that eliminate a guard and leave a queen, rook, or minor piece vulnerable next.",
+        },
+        "discovered_attack": {
+            "blunder": "Discovered attacks are catching you. Before your opponent moves a front piece, look at the bishop, rook, or queen line behind it.",
+            "miss": "Discovered attacks are being missed. When one of your pieces sits in front of a bishop, rook, or queen, check whether moving it opens an attack.",
+        },
+        "double_check": {
+            "blunder": "Double checks are creating decisive problems. Track pieces that can move with check while uncovering a second line to your king.",
+            "miss": "Double-check chances are being missed. When you can move a front piece with check, see whether it also uncovers a bishop, rook, or queen check.",
         },
     }
     fallback = {
@@ -157,11 +187,17 @@ def _tactic_weakness_message(
 
 def _tactic_strength_message(tag: str) -> str:
     messages = {
-        "fork": "Fork patterns are not becoming major blunders. Keep checking opponent knight jumps and other double attacks before you move.",
-        "pin": "Pins are not becoming major blunders. Keep noticing which pieces are placed in front of others before moving them.",
-        "skewer": "Skewers are not becoming major blunders. Keep avoiding loose alignments of your valuable pieces in front of other pieces on open lines.",
-        "hanging_piece": "Hanging-piece issues are not becoming major blunders. Keep counting attackers and defenders before leaving pieces exposed.",
-        "back_rank_tactic": "Back-rank patterns are not becoming major blunders. Keep making escape squares for your king.",
+        "checkmate": "You are generally surviving mate threats well. Keep checking forcing checks and king escape squares before switching to material plans.",
+        "fork": "You are handling fork patterns well. Keep scanning knight jumps and queen checks before leaving two valuable pieces exposed.",
+        "pin": "You are managing pins well. Keep noticing which pieces are shielding more valuable targets before you move them.",
+        "skewer": "You are avoiding skewer damage well. Keep your king, queen, and rooks from lining up on open files and diagonals.",
+        "hanging_piece": "Your loose-piece awareness is a strength. Keep counting attackers and defenders before leaving pieces exposed.",
+        "back_rank_tactic": "Your back-rank awareness is holding up. Keep making escape squares and watching rook or queen entries on the back rank.",
+        "promotion_tactic": "You are handling promotion tactics well. Keep tracking passed pawns and promotion squares as soon as endgames simplify.",
+        "sacrifice": "You are not being punished by sacrifice patterns often. Keep checking the opponent's forcing follow-up before grabbing material.",
+        "removal_of_defender": "You are handling defender-removal patterns well. Keep noticing which pieces are guarding valuable targets before captures happen.",
+        "discovered_attack": "You are handling discovered attacks well. Keep noticing the slider behind the front piece before lines open.",
+        "double_check": "You are handling double-check patterns well. Keep tracking discovered-check setups around your king.",
     }
     return messages.get(
         tag,

@@ -22,6 +22,12 @@ export interface StoredGamesAllResponse {
   games: StoredGameListItem[];
 }
 
+export interface StoredGamesMotifResponse {
+  user_id: string;
+  motif: string;
+  games: StoredGameListItem[];
+}
+
 export interface StoredGamesMetaResponse {
   user_id: string;
   total_games: number;

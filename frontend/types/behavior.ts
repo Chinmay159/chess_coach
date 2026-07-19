@@ -11,26 +11,20 @@ export interface TacticalPatterns {
 }
 
 export interface TacticalMotifRates {
+  checkmate: number;
   fork: number;
   pin: number;
   skewer: number;
-  double_attack: number;
-  discovered_attack: number;
-  discovered_check: number;
-  double_check: number;
-  deflection: number;
-  decoy_attraction: number;
-  removal_of_defender: number;
-  overloading: number;
-  interference: number;
-  clearance: number;
-  zwischenzug: number;
-  trapped_piece: number;
   hanging_piece: number;
   back_rank_tactic: number;
-  mating_net: number;
   promotion_tactic: number;
   sacrifice: number;
+}
+
+export interface AdvancedTacticalMotifRates {
+  removal_of_defender: number;
+  discovered_attack: number;
+  double_check: number;
 }
 
 export interface StrategicPatterns {
@@ -45,6 +39,7 @@ export interface ConversionIssues {
 
 export interface DecisionProfile {
   aggressiveness_score: number;
+  forcing_move_rate?: number;
   risk_taking_style: RiskTakingStyle;
   common_loss_phase: GamePhase;
 }
@@ -53,6 +48,7 @@ export interface BehaviorModel {
   total_games: number;
   tactical_patterns: TacticalPatterns;
   tactical_motif_rates: TacticalMotifRates;
+  advanced_tactical_motif_rates?: AdvancedTacticalMotifRates;
   strategic_patterns: StrategicPatterns;
   conversion_issues: ConversionIssues;
   decision_profile: DecisionProfile;

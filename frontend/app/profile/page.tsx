@@ -18,7 +18,7 @@ import {
 import type { PlayerProfile } from "@/types/profile";
 
 type ViewState = "idle" | "loading" | "success" | "error";
-const PROFILE_CACHE_PREFIX = "chess-coach:v2:profile";
+const PROFILE_CACHE_PREFIX = "chess-coach:v3:profile";
 const AVATAR_BUCKET = "avatars";
 
 function hasCurrentProfileShape(profile: PlayerProfile, meta?: ViewCacheMeta | null): boolean {

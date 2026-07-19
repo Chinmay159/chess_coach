@@ -49,6 +49,9 @@ function highlightMoveLabel(highlight: MoveHighlight): string {
 }
 
 function tacticLabel(tag: string): string {
+  if (tag === "checkmate") {
+    return "Checkmate";
+  }
   if (tag === "pin") {
     return "Pin";
   }
@@ -66,6 +69,15 @@ function tacticLabel(tag: string): string {
   }
   if (tag === "back_rank_tactic") {
     return "Back-Rank Mate";
+  }
+  if (tag === "removal_of_defender") {
+    return "Removal of the Defender";
+  }
+  if (tag === "discovered_attack") {
+    return "Discovered Attack";
+  }
+  if (tag === "double_check") {
+    return "Double Check";
   }
   return tag
     .split("_")

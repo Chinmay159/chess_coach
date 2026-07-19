@@ -29,6 +29,12 @@ class StoredGamesAllResponse(BaseModel):
     games: list[StoredGameListItem]
 
 
+class StoredGamesMotifResponse(BaseModel):
+    user_id: str
+    motif: str
+    games: list[StoredGameListItem]
+
+
 class StoredGamesMetaResponse(BaseModel):
     user_id: str
     total_games: int

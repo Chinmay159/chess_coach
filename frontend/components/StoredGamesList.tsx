@@ -28,6 +28,11 @@ interface StoredGamesListProps {
   allGames?: boolean;
   allGamesHref?: string;
   allGamesLabel?: string;
+  title?: string;
+  description?: string;
+  emptyMessage?: string;
+  cacheKeySuffix?: string;
+  loadGamesOverride?: () => Promise<StoredGameListItem[]>;
 }
 
 function formatDate(iso: string): string {
@@ -121,6 +126,11 @@ export default function StoredGamesList({
   allGames = false,
   allGamesHref,
   allGamesLabel,
+  title,
+  description,
+  emptyMessage,
+  cacheKeySuffix,
+  loadGamesOverride,
 }: StoredGamesListProps) {
   const { user } = useAuth();
   const [games, setGames] = useState<StoredGameListItem[]>([]);
@@ -163,17 +173,23 @@ export default function StoredGamesList({
 
     setLoading(true);
     setError(null);
+    let hasUsableCachedGames = false;
     try {
       const cacheKey = allGames
         ? `chess-coach:v2:games:all:${user.id}`
         : `chess-coach:v2:games:recent:${user.id}`;
-      const cached = readCachedView<StoredGameListItem[]>(cacheKey);
+      const resolvedCacheKey = cacheKeySuffix
+        ? `chess-coach:v2:games:${cacheKeySuffix}:${user.id}`
+        : cacheKey;
+      const cached = readCachedView<StoredGameListItem[]>(resolvedCacheKey);
       if (cached) {
         if (hasPublicIds(cached.data)) {
+          hasUsableCachedGames = true;
           setGames(cached.data);
           setMeta(cached.meta);
+          setLoading(false);
         } else {
-          clearCachedView(cacheKey);
+          clearCachedView(resolvedCacheKey);
         }
       }
 
@@ -194,18 +210,20 @@ export default function StoredGamesList({
         return;
       }
 
-      const data = allGames ? await listAllGames() : await listRecentGames();
-      setGames(data.games);
-      writeCachedView(cacheKey, { meta: nextMeta, data: data.games });
+      const nextGames = loadGamesOverride
+        ? await loadGamesOverride()
+        : (allGames ? await listAllGames() : await listRecentGames()).games;
+      setGames(nextGames);
+      writeCachedView(resolvedCacheKey, { meta: nextMeta, data: nextGames });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load saved games.");
-      if (!gamesLengthRef.current) {
+      if (!gamesLengthRef.current && !hasUsableCachedGames) {
         setGames([]);
       }
     } finally {
       setLoading(false);
     }
-  }, [allGames, user?.id]);
+  }, [allGames, cacheKeySuffix, loadGamesOverride, user?.id]);
 
   useEffect(() => {
     loadGames();
@@ -238,7 +256,10 @@ export default function StoredGamesList({
         const cacheKey = allGames
           ? `chess-coach:v2:games:all:${user.id}`
           : `chess-coach:v2:games:recent:${user.id}`;
-        writeCachedView(cacheKey, {
+        const resolvedCacheKey = cacheKeySuffix
+          ? `chess-coach:v2:games:${cacheKeySuffix}:${user.id}`
+          : cacheKey;
+        writeCachedView(resolvedCacheKey, {
           meta,
           data: games.filter((g) => g.public_id !== gameId),
         });
@@ -278,7 +299,7 @@ export default function StoredGamesList({
     <section className="premium-panel rounded-2xl p-6">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-[var(--on-surface)]">
-          {allGames ? "All games" : "Your recent games"}
+          {title ?? (allGames ? "All games" : "Your recent games")}
         </h2>
         <button
           type="button"
@@ -290,9 +311,10 @@ export default function StoredGamesList({
         </button>
       </div>
       <p className="mt-1 text-xs text-[var(--on-surface-variant)]">
-        {allGames
+        {description ??
+        (allGames
           ? "Every stored game saved to your account. Open to review mistakes or delete if you uploaded the wrong PGN."
-          : "Up to 5 most recent games saved to your account. Open to review mistakes or delete if you uploaded the wrong PGN."}
+          : "Up to 5 most recent games saved to your account. Open to review mistakes or delete if you uploaded the wrong PGN.")}
       </p>
 
       {loading && (
@@ -303,7 +325,7 @@ export default function StoredGamesList({
       )}
       {!loading && !error && games.length === 0 && (
         <p className="mt-4 text-sm text-[var(--on-surface-variant)]">
-          No saved games yet. Analyze a PGN while signed in to save it here.
+          {emptyMessage ?? "No saved games yet. Analyze a PGN while signed in to save it here."}
         </p>
       )}
 

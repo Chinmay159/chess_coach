@@ -9,12 +9,19 @@ import LoadingState from "@/components/LoadingState";
 import StoredGamesList from "@/components/StoredGamesList";
 import UploadForm from "@/components/UploadForm";
 import { useAuth } from "@/components/AuthProvider";
-import { analyzeBehavior, analyzePgnFile, generatePlayerProfile, getGamesMeta } from "@/lib/api";
+import {
+  analyzeBehavior,
+  analyzePgnFile,
+  generatePlayerProfile,
+  getGamesMeta,
+  listAllGames,
+  listRecentGames,
+} from "@/lib/api";
 import { writeCachedView, type ViewCacheMeta } from "@/lib/persistedView";
 import type { AnalysisResponse, PlayerColor } from "@/types/analysis";
 
 type ViewState = "idle" | "loading" | "success" | "error";
-const PROFILE_CACHE_PREFIX = "chess-coach:v2:profile";
+const PROFILE_CACHE_PREFIX = "chess-coach:v3:profile";
 
 export default function HomePage() {
   const { user } = useAuth();
@@ -36,18 +43,28 @@ export default function HomePage() {
       latest_game_id: meta.latest_game_id,
       latest_game_created_at: meta.latest_game_created_at,
     };
-    const [profile, behavior] = await Promise.all([
+    const [profile, behavior, recentGames, allGames] = await Promise.all([
       generatePlayerProfile(),
       analyzeBehavior(),
+      listRecentGames(),
+      listAllGames(),
     ]);
 
     writeCachedView(`${PROFILE_CACHE_PREFIX}:${userId}`, {
       meta: nextMeta,
       data: profile,
     });
-    writeCachedView(`chess-coach:behavior:${userId}`, {
+    writeCachedView(`chess-coach:v5:behavior:${userId}`, {
       meta: nextMeta,
       data: behavior,
+    });
+    writeCachedView(`chess-coach:v2:games:recent:${userId}`, {
+      meta: nextMeta,
+      data: recentGames.games,
+    });
+    writeCachedView(`chess-coach:v2:games:all:${userId}`, {
+      meta: nextMeta,
+      data: allGames.games,
     });
   }, [user?.id]);
 

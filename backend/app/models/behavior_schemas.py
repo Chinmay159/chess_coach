@@ -23,26 +23,20 @@ class TacticalPatterns(BaseModel):
 
 
 class TacticalMotifRates(BaseModel):
+    checkmate: float
     fork: float
     pin: float
     skewer: float
-    double_attack: float
-    discovered_attack: float
-    discovered_check: float
-    double_check: float
-    deflection: float
-    decoy_attraction: float
-    removal_of_defender: float
-    overloading: float
-    interference: float
-    clearance: float
-    zwischenzug: float
-    trapped_piece: float
     hanging_piece: float
     back_rank_tactic: float
-    mating_net: float
     promotion_tactic: float
     sacrifice: float
+
+
+class AdvancedTacticalMotifRates(BaseModel):
+    removal_of_defender: float = 0.0
+    discovered_attack: float = 0.0
+    double_check: float = 0.0
 
 
 class StrategicPatterns(BaseModel):
@@ -57,6 +51,7 @@ class ConversionIssues(BaseModel):
 
 class DecisionProfile(BaseModel):
     aggressiveness_score: float
+    forcing_move_rate: float = 0.0
     risk_taking_style: RiskTakingStyle
     common_loss_phase: GamePhase
 
@@ -65,6 +60,7 @@ class BehaviorModel(BaseModel):
     total_games: int
     tactical_patterns: TacticalPatterns
     tactical_motif_rates: TacticalMotifRates
+    advanced_tactical_motif_rates: AdvancedTacticalMotifRates = Field(default_factory=AdvancedTacticalMotifRates)
     strategic_patterns: StrategicPatterns
     conversion_issues: ConversionIssues
     decision_profile: DecisionProfile

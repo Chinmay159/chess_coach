@@ -24,6 +24,7 @@ from app.models.game_schemas import (
     StoredGamesAllResponse,
     StoredGamesListResponse,
     StoredGamesMetaResponse,
+    StoredGamesMotifResponse,
 )
 from app.models.schemas import PlayerColor
 from app.services.stockfish_analyzer import infer_unfinished_game_result
@@ -32,6 +33,19 @@ router = APIRouter(prefix="/games", tags=["games"])
 
 RECENT_GAMES_LIMIT = 5
 LICHESS_IMPORT_URL = "https://lichess.org/api/import"
+MOTIF_TAG_ALIASES = {
+    "checkmate": {"checkmate"},
+    "fork": {"fork", "missed_fork"},
+    "pin": {"pin"},
+    "skewer": {"skewer", "missed_skewer"},
+    "hanging_piece": {"hanging_piece", "hung_piece"},
+    "back_rank_tactic": {"back_rank_tactic"},
+    "promotion_tactic": {"promotion_tactic"},
+    "sacrifice": {"sacrifice"},
+    "removal_of_defender": {"removal_of_defender"},
+    "discovered_attack": {"discovered_attack"},
+    "double_check": {"double_check"},
+}
 
 
 class LichessImportResponse(BaseModel):
@@ -93,6 +107,29 @@ async def _ensure_inferred_result(game) -> None:
     )
 
 
+def _stored_game_list_item(game) -> StoredGameListItem:
+    return StoredGameListItem(
+        id=game.id,
+        public_id=game.public_id,
+        player_color=PlayerColor(game.player_color),
+        white=game.summary.white,
+        black=game.summary.black,
+        result=game.summary.result,
+        total_moves=game.summary.total_moves,
+        issue_count=len(game.issues),
+        created_at=game.created_at,
+    )
+
+
+def _game_has_motif(game, motif: str) -> bool:
+    motif_tags = MOTIF_TAG_ALIASES[motif]
+    return any(
+        tag in motif_tags
+        for issue in game.issues
+        for tag in issue.tactical_tags
+    )
+
+
 @router.get("", response_model=StoredGamesListResponse)
 async def list_recent_games(
     user_id: str = Depends(get_current_user_id),
@@ -102,20 +139,7 @@ async def list_recent_games(
     stored = list_recent_games_for_user(uid, limit=RECENT_GAMES_LIMIT)
     for game in stored:
         await _ensure_inferred_result(game)
-    items = [
-            StoredGameListItem(
-                id=game.id,
-                public_id=game.public_id,
-                player_color=PlayerColor(game.player_color),
-            white=game.summary.white,
-            black=game.summary.black,
-            result=game.summary.result,
-            total_moves=game.summary.total_moves,
-            issue_count=len(game.issues),
-            created_at=game.created_at,
-        )
-        for game in stored
-    ]
+    items = [_stored_game_list_item(game) for game in stored]
     return StoredGamesListResponse(user_id=uid, games=items)
 
 
@@ -128,21 +152,29 @@ async def list_all_games(
     stored = list_all_games_for_user(uid)
     for game in stored:
         await _ensure_inferred_result(game)
-    items = [
-            StoredGameListItem(
-                id=game.id,
-                public_id=game.public_id,
-                player_color=PlayerColor(game.player_color),
-            white=game.summary.white,
-            black=game.summary.black,
-            result=game.summary.result,
-            total_moves=game.summary.total_moves,
-            issue_count=len(game.issues),
-            created_at=game.created_at,
-        )
-        for game in stored
-    ]
+    items = [_stored_game_list_item(game) for game in stored]
     return StoredGamesAllResponse(user_id=uid, games=items)
+
+
+@router.get("/motifs/{motif}", response_model=StoredGamesMotifResponse)
+async def list_games_by_motif(
+    motif: str,
+    user_id: str = Depends(get_current_user_id),
+) -> StoredGamesMotifResponse:
+    """Return stored games that contain at least one issue tagged with this motif."""
+    if motif not in MOTIF_TAG_ALIASES:
+        raise HTTPException(status_code=404, detail="Motif not found.")
+
+    uid = user_id
+    stored = list_all_games_for_user(uid)
+    matching = [game for game in stored if _game_has_motif(game, motif)]
+    for game in matching:
+        await _ensure_inferred_result(game)
+    return StoredGamesMotifResponse(
+        user_id=uid,
+        motif=motif,
+        games=[_stored_game_list_item(game) for game in matching],
+    )
 
 
 @router.get("/meta", response_model=StoredGamesMetaResponse)
