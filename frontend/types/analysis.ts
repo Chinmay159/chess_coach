@@ -20,6 +20,7 @@ export interface MoveIssue {
   tactical_tags?: string[];
   missed_mate?: boolean;
   note?: string | null;
+  notes?: string[];
 }
 
 export interface MoveHighlight {

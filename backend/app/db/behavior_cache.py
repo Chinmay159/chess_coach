@@ -7,7 +7,7 @@ from app.db.database import connect, row_to_dict
 from app.db.repository import StoredGame
 from app.models.behavior_schemas import BehaviorModel
 
-BEHAVIOR_CACHE_VERSION = "motif-games-v6-discovered-attack"
+BEHAVIOR_CACHE_VERSION = "motif-games-v9-interference"
 
 
 def games_fingerprint(games: list[StoredGame]) -> str:
@@ -46,11 +46,13 @@ def get_cached_behavior(user_id: str, fingerprint: str) -> BehaviorModel | None:
     motif_rates.setdefault("hanging_piece", 0.0)
     motif_rates.setdefault("back_rank_tactic", 0.0)
     motif_rates.setdefault("promotion_tactic", 0.0)
-    motif_rates.setdefault("sacrifice", 0.0)
+    motif_rates.setdefault("discovered_attack", 0.0)
     advanced_motif_rates = payload.setdefault("advanced_tactical_motif_rates", {})
     advanced_motif_rates.setdefault("removal_of_defender", 0.0)
-    advanced_motif_rates.setdefault("discovered_attack", 0.0)
+    advanced_motif_rates.setdefault("interference", 0.0)
+    advanced_motif_rates.setdefault("sacrifice", 0.0)
     advanced_motif_rates.setdefault("double_check", 0.0)
+    advanced_motif_rates.setdefault("trapped_piece", 0.0)
     return BehaviorModel.model_validate(payload)
 
 

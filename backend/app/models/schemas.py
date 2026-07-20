@@ -41,6 +41,7 @@ class MoveIssue(BaseModel):
     tactical_tags: list[str] = Field(default_factory=list, description="Chess tactic motifs related to this mistake.")
     missed_mate: bool = Field(default=False, description="Whether the move missed a forced mate.")
     note: Optional[str] = Field(default=None, description="Plain-language explanation for special cases.")
+    notes: list[str] = Field(default_factory=list, description="All plain-language explanations for tactical tags on this move.")
 
 
 class MoveHighlight(BaseModel):

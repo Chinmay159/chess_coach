@@ -95,6 +95,9 @@ RAY_DIRECTIONS = (
 )
 
 MIN_FORK_MATERIAL_GAIN_CP = 100
+MIN_SKEWER_MATERIAL_GAIN_CP = 100
+MIN_TRAPPED_MATERIAL_GAIN_CP = 100
+MIN_DIRECT_MATERIAL_GAIN_CP = 100
 
 
 @dataclass(frozen=True)
@@ -126,6 +129,7 @@ class SkewerContext:
     attacker_piece: chess.Piece
     front_piece: chess.Piece
     back_piece: chess.Piece
+    material_gain_cp: int
 
 
 @dataclass(frozen=True)
@@ -154,11 +158,25 @@ class RemovalOfDefenderContext:
 
 
 @dataclass(frozen=True)
+class InterferenceContext:
+    blocking_piece: chess.Piece
+    defender_piece: chess.Piece
+    target_piece: chess.Piece
+
+
+@dataclass(frozen=True)
 class DiscoveredAttackContext:
     moved_piece: chess.Piece
     slider_piece: chess.Piece
     target_piece: chess.Piece
     is_double_check: bool = False
+
+
+@dataclass(frozen=True)
+class TrappedPieceContext:
+    attacker_piece: chess.Piece
+    trapped_piece: chess.Piece
+    material_gain_cp: int
 
 
 def _chess_color(player_color: str) -> chess.Color:
@@ -249,7 +267,7 @@ def _pin_tactical_tags(
     best_move: chess.Move,
     player: chess.Color,
     centipawn_loss: int,
-) -> tuple[list[str], str | None]:
+) -> tuple[list[str], list[str]]:
     if centipawn_loss < MISTAKE_CP:
         return [], None
 
@@ -278,6 +296,11 @@ def _fork_context(
     if attacker is None or attacker.color != player:
         return None
 
+    opponent_capturers = _legal_capture_attackers(
+        board_after,
+        candidate_move.to_square,
+        not player,
+    )
     target_items: list[tuple[int, chess.Piece]] = []
     for square in board_after.attacks(candidate_move.to_square):
         piece = board_after.piece_at(square)
@@ -285,6 +308,7 @@ def _fork_context(
             piece is not None
             and piece.color != player
             and piece.piece_type in FORK_TARGET_NAMES
+            and square not in opponent_capturers
         ):
             target_items.append((_piece_value_for_tactic(piece), piece))
 
@@ -385,6 +409,8 @@ def _skewer_context(
         or attacker.piece_type not in (chess.BISHOP, chess.ROOK, chess.QUEEN)
     ):
         return None
+    if _legal_capture_attackers(board_after, candidate_move.to_square, not player):
+        return None
 
     for file_step, rank_step in RAY_DIRECTIONS:
         if not _slider_matches_direction(attacker, file_step, rank_step):
@@ -409,11 +435,15 @@ def _skewer_context(
                 square = _square_after_step(square, file_step, rank_step)
                 continue
 
-            if piece.piece_type in SKEWER_TARGET_NAMES and _piece_value_for_tactic(front_piece) >= _piece_value_for_tactic(piece):
+            if piece.piece_type in SKEWER_TARGET_NAMES:
+                material_gain = _piece_value_for_tactic(piece) - _piece_value_for_tactic(attacker)
+                if material_gain < MIN_SKEWER_MATERIAL_GAIN_CP:
+                    break
                 return SkewerContext(
                     attacker_piece=attacker,
                     front_piece=front_piece,
                     back_piece=piece,
+                    material_gain_cp=material_gain,
                 )
             break
 
@@ -483,6 +513,27 @@ def _legal_capture_attackers(
     return attackers
 
 
+def _profitable_capture_attackers(
+    board: chess.Board,
+    target_square: chess.Square,
+    attacker_color: chess.Color,
+    min_gain_cp: int = MIN_DIRECT_MATERIAL_GAIN_CP,
+) -> set[chess.Square]:
+    target_piece = board.piece_at(target_square)
+    if target_piece is None or target_piece.color == attacker_color:
+        return set()
+
+    target_value = _piece_value_for_tactic(target_piece)
+    attackers: set[chess.Square] = set()
+    for attacker_square in _legal_capture_attackers(board, target_square, attacker_color):
+        attacker_piece = board.piece_at(attacker_square)
+        if attacker_piece is None:
+            continue
+        if target_value - _piece_value_for_tactic(attacker_piece) >= min_gain_cp:
+            attackers.add(attacker_square)
+    return attackers
+
+
 def _is_hanging_piece(board: chess.Board, square: chess.Square, color: chess.Color) -> bool:
     return _hanging_piece_context(board, square, color) is not None
 
@@ -495,7 +546,7 @@ def _hanging_piece_context(
     piece = board.piece_at(square)
     if piece is None or piece.color != color or piece.piece_type == chess.KING:
         return None
-    attackers = _legal_capture_attackers(board, square, not color)
+    attackers = _profitable_capture_attackers(board, square, not color)
     if not attackers:
         return None
     defenders = board.attackers(color, square)
@@ -525,7 +576,7 @@ def _piece_list_text(pieces: tuple[chess.Piece, ...]) -> str:
 def _missed_hanging_piece_tactic_note(context: HangingPieceContext) -> str:
     piece = chess.piece_name(context.piece.piece_type)
     attackers = _piece_list_text(context.attacker_pieces)
-    return f"You missed a hanging piece: their {piece} was attacked by {attackers}, giving it more attackers than defenders."
+    return f"You missed a hanging piece: their {piece} was attacked by {attackers}."
 
 
 def _missed_hanging_piece_tactical_tags(
@@ -564,7 +615,7 @@ def _own_hanging_piece_tactic_note(context: HangingPieceContext) -> str:
     attackers = _piece_list_text(context.attacker_pieces)
     if context.defensive_resource_missed:
         return f"You missed a defensive resource: your {piece} needed protection, but after your move it was still attacked by {attackers}."
-    return f"You left your {piece} hanging: it was attacked by {attackers}, giving it more attackers than defenders."
+    return f"You left your {piece} hanging: it was attacked by {attackers}."
 
 
 def _own_hanging_piece_tactical_tags(
@@ -616,6 +667,122 @@ def _own_hanging_piece_tactical_tags(
 
     hanging.sort(key=lambda context: _piece_value_for_tactic(context.piece), reverse=True)
     return ["hung_piece"], _own_hanging_piece_tactic_note(hanging[0])
+
+
+def _piece_has_safe_escape(
+    board: chess.Board,
+    square: chess.Square,
+    trapped_color: chess.Color,
+    attacker_color: chess.Color,
+) -> bool:
+    probe = board.copy(stack=False)
+    probe.turn = trapped_color
+    for escape in probe.legal_moves:
+        if escape.from_square != square:
+            continue
+
+        escaped = probe.copy(stack=False)
+        escaped.push(escape)
+        escaped_piece = escaped.piece_at(escape.to_square)
+        if escaped_piece is None or escaped_piece.color != trapped_color:
+            continue
+        if not _legal_capture_attackers(escaped, escape.to_square, attacker_color):
+            return True
+
+    return False
+
+
+def _trapped_piece_context(
+    board_before: chess.Board,
+    candidate_move: chess.Move,
+    player: chess.Color,
+) -> TrappedPieceContext | None:
+    board_after = board_before.copy()
+    board_after.push(candidate_move)
+
+    attacker = board_after.piece_at(candidate_move.to_square)
+    if attacker is None or attacker.color != player:
+        return None
+    if _legal_capture_attackers(board_after, candidate_move.to_square, not player):
+        return None
+
+    attacker_value = _piece_value_for_tactic(attacker)
+    trapped_candidates: list[tuple[int, chess.Piece, int]] = []
+    for target_square in board_after.attacks(candidate_move.to_square):
+        target_piece = board_after.piece_at(target_square)
+        if (
+            target_piece is None
+            or target_piece.color == player
+            or target_piece.piece_type in (chess.KING, chess.PAWN)
+        ):
+            continue
+        if candidate_move.to_square not in _legal_capture_attackers(
+            board_after,
+            target_square,
+            player,
+        ):
+            continue
+        target_value = _piece_value_for_tactic(target_piece)
+        material_gain = target_value - attacker_value
+        if material_gain < MIN_TRAPPED_MATERIAL_GAIN_CP:
+            continue
+        if _piece_has_safe_escape(board_after, target_square, not player, player):
+            continue
+        trapped_candidates.append((target_value, target_piece, material_gain))
+
+    if not trapped_candidates:
+        return None
+
+    trapped_candidates.sort(key=lambda item: item[0], reverse=True)
+    return TrappedPieceContext(
+        attacker_piece=attacker,
+        trapped_piece=trapped_candidates[0][1],
+        material_gain_cp=trapped_candidates[0][2],
+    )
+
+
+def _trapped_piece_tactic_note(context: TrappedPieceContext) -> str:
+    attacker = chess.piece_name(context.attacker_piece.piece_type)
+    trapped = chess.piece_name(context.trapped_piece.piece_type)
+    return f"You could have trapped their {trapped}! Your {attacker} could have attacked their {trapped}, and that {trapped} had no safe escape squares."
+
+
+def _trapped_piece_tactical_tags(
+    board_before: chess.Board,
+    played_move: chess.Move,
+    best_move: chess.Move,
+    player: chess.Color,
+) -> tuple[list[str], str | None]:
+    best_context = _trapped_piece_context(board_before, best_move, player)
+    if best_context is None:
+        return [], None
+
+    played_context = _trapped_piece_context(board_before, played_move, player)
+    if played_context is not None:
+        return [], None
+
+    return ["trapped_piece"], _trapped_piece_tactic_note(best_context)
+
+
+def _opponent_trapped_piece_tactic_note(context: TrappedPieceContext) -> str:
+    attacker = chess.piece_name(context.attacker_piece.piece_type)
+    trapped = chess.piece_name(context.trapped_piece.piece_type)
+    return f"Your move allowed your {trapped} to be trapped! Their {attacker} can attack your {trapped}, and that {trapped} has no safe escape squares."
+
+
+def _opponent_trapped_piece_tactical_tags(
+    board_after_played: chess.Board,
+    opponent_reply: chess.Move | None,
+    player: chess.Color,
+) -> tuple[list[str], str | None]:
+    if opponent_reply is None:
+        return [], None
+
+    context = _trapped_piece_context(board_after_played, opponent_reply, not player)
+    if context is None:
+        return [], None
+
+    return ["trapped_piece"], _opponent_trapped_piece_tactic_note(context)
 
 
 def _promotion_tactic_note(context: PromotionContext) -> str:
@@ -678,8 +845,17 @@ def _sacrifice_context(
 
     board_after = board_before.copy()
     board_after.push(candidate_move)
-    if not _legal_capture_attackers(board_after, candidate_move.to_square, not player):
+    opponent_recapturers = _legal_capture_attackers(board_after, candidate_move.to_square, not player)
+    if not opponent_recapturers:
         return None
+    for recapturer_square in opponent_recapturers:
+        recapture = chess.Move(recapturer_square, candidate_move.to_square)
+        if recapture not in board_after.legal_moves:
+            continue
+        board_after_recapture = board_after.copy()
+        board_after_recapture.push(recapture)
+        if _legal_capture_attackers(board_after_recapture, candidate_move.to_square, player):
+            return None
 
     return SacrificeContext(
         sacrificed_piece=sacrificed_piece,
@@ -851,6 +1027,115 @@ def _square_lies_between(start: chess.Square, middle: chess.Square, end: chess.S
     return False
 
 
+def _interference_context(
+    board_before: chess.Board,
+    candidate_move: chess.Move,
+    player: chess.Color,
+) -> InterferenceContext | None:
+    blocking_piece = board_before.piece_at(candidate_move.from_square)
+    if blocking_piece is None or blocking_piece.color != player:
+        return None
+
+    board_after = board_before.copy()
+    board_after.push(candidate_move)
+    blocker = board_after.piece_at(candidate_move.to_square)
+    if blocker is None or blocker.color != player:
+        return None
+
+    target_items: list[tuple[int, InterferenceContext]] = []
+    opponent = not player
+    for defender_square, defender_piece in board_before.piece_map().items():
+        if (
+            defender_piece.color != opponent
+            or defender_piece.piece_type not in (chess.BISHOP, chess.ROOK, chess.QUEEN)
+        ):
+            continue
+
+        for target_square, target_piece in board_before.piece_map().items():
+            if (
+                target_piece.color != opponent
+                or target_piece.piece_type == chess.KING
+                or target_square == defender_square
+                or _piece_value_for_tactic(target_piece) < PIECE_VALUES_CP[chess.BISHOP]
+            ):
+                continue
+            if target_square not in board_before.attacks(defender_square):
+                continue
+            step = _ray_step_between(defender_square, target_square)
+            if step is None or not _slider_matches_direction(defender_piece, *step):
+                continue
+            if not _square_lies_between(defender_square, candidate_move.to_square, target_square):
+                continue
+
+            target_after = board_after.piece_at(target_square)
+            if target_after is None or target_after.color != opponent:
+                continue
+            if not _is_hanging_piece(board_after, target_square, opponent):
+                continue
+
+            target_items.append(
+                (
+                    _piece_value_for_tactic(target_piece),
+                    InterferenceContext(
+                        blocking_piece=blocker,
+                        defender_piece=defender_piece,
+                        target_piece=target_piece,
+                    ),
+                )
+            )
+
+    if not target_items:
+        return None
+    target_items.sort(key=lambda item: item[0], reverse=True)
+    return target_items[0][1]
+
+
+def _interference_tactic_note(context: InterferenceContext) -> str:
+    blocker = chess.piece_name(context.blocking_piece.piece_type)
+    defender = chess.piece_name(context.defender_piece.piece_type)
+    target = chess.piece_name(context.target_piece.piece_type)
+    return f"You missed an interference tactic: your {blocker} could have blocked their {defender}'s line of defense, leaving their {target} vulnerable."
+
+
+def _interference_tactical_tags(
+    board_before: chess.Board,
+    played_move: chess.Move,
+    best_move: chess.Move,
+    player: chess.Color,
+) -> tuple[list[str], str | None]:
+    best_context = _interference_context(board_before, best_move, player)
+    if best_context is None:
+        return [], None
+
+    played_context = _interference_context(board_before, played_move, player)
+    if played_context is not None:
+        return [], None
+
+    return ["interference"], _interference_tactic_note(best_context)
+
+
+def _opponent_interference_tactic_note(context: InterferenceContext) -> str:
+    blocker = chess.piece_name(context.blocking_piece.piece_type)
+    defender = chess.piece_name(context.defender_piece.piece_type)
+    target = chess.piece_name(context.target_piece.piece_type)
+    return f"Your move allowed an interference tactic: their {blocker} can block your {defender}'s line of defense, leaving your {target} vulnerable."
+
+
+def _opponent_interference_tactical_tags(
+    board_after_played: chess.Board,
+    opponent_reply: chess.Move | None,
+    player: chess.Color,
+) -> tuple[list[str], str | None]:
+    if opponent_reply is None:
+        return [], None
+
+    context = _interference_context(board_after_played, opponent_reply, not player)
+    if context is None:
+        return [], None
+
+    return ["interference"], _opponent_interference_tactic_note(context)
+
+
 def _discovered_attack_context(
     board_before: chess.Board,
     candidate_move: chess.Move,
@@ -893,6 +1178,12 @@ def _discovered_attack_context(
                 moved_piece_attacks_king = target_square in board_after.attacks(candidate_move.to_square)
             if not is_check and _piece_value_for_tactic(target_piece) < PIECE_VALUES_CP[chess.ROOK]:
                 continue
+            if (
+                not is_check
+                and _piece_value_for_tactic(target_piece) - _piece_value_for_tactic(slider_piece)
+                < MIN_DIRECT_MATERIAL_GAIN_CP
+            ):
+                continue
 
             context = DiscoveredAttackContext(
                 moved_piece=moved_piece,
@@ -929,9 +1220,9 @@ def _discovered_attack_tactical_tags(
     played_context = _discovered_attack_context(board_before, played_move, player)
     if played_context is not None and played_context.is_double_check == best_context.is_double_check:
         return [], None
-    tags = ["discovered_attack"]
     if best_context.is_double_check:
-        tags.append("double_check")
+        return ["double_check"], _discovered_attack_tactic_note(best_context)
+    tags = ["discovered_attack"]
     return tags, _discovered_attack_tactic_note(best_context)
 
 
@@ -954,9 +1245,9 @@ def _opponent_discovered_attack_tactical_tags(
     context = _discovered_attack_context(board_after_played, opponent_reply, not player)
     if context is None:
         return [], None
-    tags = ["discovered_attack"]
     if context.is_double_check:
-        tags.append("double_check")
+        return ["double_check"], _opponent_discovered_attack_tactic_note(context)
+    tags = ["discovered_attack"]
     return tags, _opponent_discovered_attack_tactic_note(context)
 
 
@@ -968,23 +1259,24 @@ def _tactical_tags_and_note(
     opponent_reply: chess.Move | None,
     player: chess.Color,
     centipawn_loss: int,
-) -> tuple[list[str], str | None]:
+) -> tuple[list[str], list[str]]:
     tags: list[str] = []
-    note: str | None = None
+    notes: list[str] = []
 
     def add_result(next_tags: list[str], next_note: str | None) -> None:
-        nonlocal note
         for tag in next_tags:
             if tag not in tags:
                 tags.append(tag)
-        if note is None and next_note is not None:
-            note = next_note
+        if next_note is not None and next_note not in notes:
+            notes.append(next_note)
 
     for next_tags, next_note in (
         _promotion_tactical_tags(best_move, played_move),
         _sacrifice_tactical_tags(board_before, played_move, best_move, player),
         _removal_of_defender_tactical_tags(board_before, played_move, best_move, player),
+        _interference_tactical_tags(board_before, played_move, best_move, player),
         _discovered_attack_tactical_tags(board_before, played_move, best_move, player),
+        _trapped_piece_tactical_tags(board_before, played_move, best_move, player),
         _pin_tactical_tags(board_before, played_move, best_move, player, centipawn_loss),
         _fork_tactical_tags(board_before, played_move, best_move, player),
         _skewer_tactical_tags(board_before, played_move, best_move, player),
@@ -998,8 +1290,12 @@ def _tactical_tags_and_note(
         add_result(*_opponent_sacrifice_tactical_tags(board_after_played, opponent_reply, player))
     if "removal_of_defender" not in tags:
         add_result(*_opponent_removal_of_defender_tactical_tags(board_after_played, opponent_reply, player))
+    if "interference" not in tags:
+        add_result(*_opponent_interference_tactical_tags(board_after_played, opponent_reply, player))
     if "discovered_attack" not in tags:
         add_result(*_opponent_discovered_attack_tactical_tags(board_after_played, opponent_reply, player))
+    if "trapped_piece" not in tags:
+        add_result(*_opponent_trapped_piece_tactical_tags(board_after_played, opponent_reply, player))
     if "fork" not in tags:
         add_result(*_opponent_fork_tactical_tags(board_after_played, opponent_reply, player))
     if "skewer" not in tags:
@@ -1007,7 +1303,7 @@ def _tactical_tags_and_note(
     if "hanging_piece" not in tags:
         add_result(*_own_hanging_piece_tactical_tags(board_before, board_after_played, played_move, best_move, player))
 
-    return tags, note
+    return tags, notes
 
 
 def _score_for_player(pov: chess.engine.PovScore, player: chess.Color) -> chess.engine.Score:
@@ -1331,6 +1627,9 @@ def analyze_game(
             eval_before = _snapshot_before_move(info, player_color)
             pv = info.get("pv") or []
             best_move = pv[0] if pv else move
+            if best_move == move:
+                board.push(move)
+                continue
 
             board_best = board.copy()
             board_best.push(best_move)
@@ -1373,21 +1672,23 @@ def analyze_game(
             )
 
             if category is not None:
+                tactical_tags, tactic_notes = _tactical_tags_and_note(
+                    board_before=board,
+                    board_after_played=board_played,
+                    played_move=move,
+                    best_move=best_move,
+                    opponent_reply=opponent_reply,
+                    player=player,
+                    centipawn_loss=centipawn_loss,
+                )
                 if mate_note is not None:
-                    tactical_tags = ["checkmate"]
+                    tactical_tags = ["checkmate", *tactical_tags]
+                    tactic_notes = [mate_note, *tactic_notes]
                     if missed_back_rank_mate_note or allowed_back_rank_mate_note:
-                        tactical_tags.append("back_rank_tactic")
-                    tactic_note = None
-                else:
-                    tactical_tags, tactic_note = _tactical_tags_and_note(
-                        board_before=board,
-                        board_after_played=board_played,
-                        played_move=move,
-                        best_move=best_move,
-                        opponent_reply=opponent_reply,
-                        player=player,
-                        centipawn_loss=centipawn_loss,
-                    )
+                        tactical_tags.insert(1, "back_rank_tactic")
+
+                deduped_tactical_tags = list(dict.fromkeys(tactical_tags))
+                deduped_tactic_notes = list(dict.fromkeys(tactic_notes))
                 issues.append(
                     MoveIssue(
                         move_number=_full_move_number(ply),
@@ -1400,9 +1701,10 @@ def analyze_game(
                         eval_after_played_cp=eval_after_played.cp,
                         centipawn_loss=centipawn_loss,
                         category=category,
-                        tactical_tags=tactical_tags,
+                        tactical_tags=deduped_tactical_tags,
                         missed_mate=mate_note is not None,
-                        note=mate_note or tactic_note,
+                        note=deduped_tactic_notes[0] if deduped_tactic_notes else None,
+                        notes=deduped_tactic_notes,
                     )
                 )
             else:

@@ -18,13 +18,15 @@ export interface TacticalMotifRates {
   hanging_piece: number;
   back_rank_tactic: number;
   promotion_tactic: number;
-  sacrifice: number;
+  discovered_attack: number;
 }
 
 export interface AdvancedTacticalMotifRates {
   removal_of_defender: number;
-  discovered_attack: number;
+  interference: number;
+  sacrifice: number;
   double_check: number;
+  trapped_piece: number;
 }
 
 export interface StrategicPatterns {

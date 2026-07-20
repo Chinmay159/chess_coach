@@ -8,7 +8,7 @@ export const MOTIF_LABELS: Record<keyof BehaviorModel["tactical_motif_rates"], s
   hanging_piece: "Hanging Piece",
   back_rank_tactic: "Back-Rank Tactic",
   promotion_tactic: "Promotion Tactic",
-  sacrifice: "Sacrifice",
+  discovered_attack: "Discovered Attack",
 };
 
 export const MOTIF_ORDER = Object.keys(MOTIF_LABELS) as Array<
@@ -21,9 +21,11 @@ export const ADVANCED_MOTIF_LABELS: Record<
   keyof NonNullable<BehaviorModel["advanced_tactical_motif_rates"]>,
   string
 > = {
-  removal_of_defender: "Removal of the Defender",
-  discovered_attack: "Discovered Attack",
+  removal_of_defender: "Removing the Defender",
+  interference: "Interference",
+  sacrifice: "Sacrifice",
   double_check: "Double Check",
+  trapped_piece: "Trapped Piece",
 };
 
 export const ADVANCED_MOTIF_ORDER = Object.keys(ADVANCED_MOTIF_LABELS) as Array<

@@ -34,7 +34,7 @@ def _motif_rates(agg) -> TacticalMotifRates:
         hanging_piece=_rate(counts.get("hanging_piece", 0), games),
         back_rank_tactic=_rate(counts.get("back_rank_tactic", 0), games),
         promotion_tactic=_rate(counts.get("promotion_tactic", 0), games),
-        sacrifice=_rate(counts.get("sacrifice", 0), games),
+        discovered_attack=_rate(counts.get("discovered_attack", 0), games),
     )
 
 
@@ -43,8 +43,10 @@ def _advanced_motif_rates(agg) -> AdvancedTacticalMotifRates:
     counts = agg.tactic_game_counts
     return AdvancedTacticalMotifRates(
         removal_of_defender=_rate(counts.get("removal_of_defender", 0), games),
-        discovered_attack=_rate(counts.get("discovered_attack", 0), games),
+        interference=_rate(counts.get("interference", 0), games),
+        sacrifice=_rate(counts.get("sacrifice", 0), games),
         double_check=_rate(counts.get("double_check", 0), games),
+        trapped_piece=_rate(counts.get("trapped_piece", 0), games),
     )
 
 
@@ -192,12 +194,14 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
                 hanging_piece=0.0,
                 back_rank_tactic=0.0,
                 promotion_tactic=0.0,
-                sacrifice=0.0,
+                discovered_attack=0.0,
             ),
             advanced_tactical_motif_rates=AdvancedTacticalMotifRates(
                 removal_of_defender=0.0,
-                discovered_attack=0.0,
+                interference=0.0,
+                sacrifice=0.0,
                 double_check=0.0,
+                trapped_piece=0.0,
             ),
             strategic_patterns=StrategicPatterns(
                 development_delay_rate=0.0,

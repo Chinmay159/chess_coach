@@ -30,13 +30,15 @@ class TacticalMotifRates(BaseModel):
     hanging_piece: float
     back_rank_tactic: float
     promotion_tactic: float
-    sacrifice: float
+    discovered_attack: float
 
 
 class AdvancedTacticalMotifRates(BaseModel):
     removal_of_defender: float = 0.0
-    discovered_attack: float = 0.0
+    interference: float = 0.0
+    sacrifice: float = 0.0
     double_check: float = 0.0
+    trapped_piece: float = 0.0
 
 
 class StrategicPatterns(BaseModel):

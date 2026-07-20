@@ -24,14 +24,16 @@ function MetricRow({ label, value }: { label: string; value: string }) {
 function SectionCard({
   title,
   accentClass,
+  className = "",
   children,
 }: {
   title: string;
   accentClass: string;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className="premium-panel rounded-2xl p-6">
+    <section className={`premium-panel rounded-2xl p-6 ${className}`}>
       <h2 className={`text-lg font-semibold ${accentClass}`}>{title}</h2>
       <div className="mt-4">{children}</div>
     </section>
@@ -167,9 +169,13 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
         heuristics from your moves and Stockfish evals
       </p>
 
-      <div className="grid gap-6 lg:grid-cols-4">
+      <div className="grid items-stretch gap-6 lg:grid-cols-4">
         <div className="lg:col-span-3">
-          <SectionCard title="Tactical patterns" accentClass="text-[var(--primary)]">
+          <SectionCard
+            title="Tactical patterns"
+            accentClass="text-[var(--primary)]"
+            className="h-full"
+          >
             <MetricRow
               label="Hanging piece frequency"
               value={formatRate(t.hanging_piece_frequency)}

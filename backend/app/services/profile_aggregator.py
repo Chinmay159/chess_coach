@@ -22,8 +22,10 @@ TACTIC_LABELS = {
     "promotion_tactic": "Promotion Tactic",
     "sacrifice": "Sacrifice",
     "removal_of_defender": "Removal of the Defender",
+    "interference": "Interference",
     "discovered_attack": "Discovered Attack",
     "double_check": "Double Check",
+    "trapped_piece": "Trapped Piece",
 }
 
 TACTIC_TAG_ALIASES = {
@@ -169,6 +171,10 @@ def _tactic_weakness_message(
             "blunder": "Defenders are being removed from your position. Before recapturing or moving a guard, ask what piece it was protecting behind it.",
             "miss": "Removal-of-defender chances are being missed. Look for captures that eliminate a guard and leave a queen, rook, or minor piece vulnerable next.",
         },
+        "interference": {
+            "blunder": "Interference tactics are cutting off your defenders. When a line piece defends something important, watch for enemy moves that can block that line.",
+            "miss": "Interference chances are being missed. Look for moves that place a piece between an enemy defender and the valuable piece or square it protects.",
+        },
         "discovered_attack": {
             "blunder": "Discovered attacks are catching you. Before your opponent moves a front piece, look at the bishop, rook, or queen line behind it.",
             "miss": "Discovered attacks are being missed. When one of your pieces sits in front of a bishop, rook, or queen, check whether moving it opens an attack.",
@@ -176,6 +182,10 @@ def _tactic_weakness_message(
         "double_check": {
             "blunder": "Double checks are creating decisive problems. Track pieces that can move with check while uncovering a second line to your king.",
             "miss": "Double-check chances are being missed. When you can move a front piece with check, see whether it also uncovers a bishop, rook, or queen check.",
+        },
+        "trapped_piece": {
+            "blunder": "Trapped pieces are costing you material. Before moving a piece into enemy territory, check whether it will still have a safe retreat square after it gets attacked.",
+            "miss": "Trapped-piece chances are being missed. When an enemy queen, rook, bishop, or knight has limited mobility, look for attacks that leave it with no safe escape.",
         },
     }
     fallback = {
@@ -196,8 +206,10 @@ def _tactic_strength_message(tag: str) -> str:
         "promotion_tactic": "You are handling promotion tactics well. Keep tracking passed pawns and promotion squares as soon as endgames simplify.",
         "sacrifice": "You are not being punished by sacrifice patterns often. Keep checking the opponent's forcing follow-up before grabbing material.",
         "removal_of_defender": "You are handling defender-removal patterns well. Keep noticing which pieces are guarding valuable targets before captures happen.",
+        "interference": "You are handling interference patterns well. Keep tracking line defenders and the squares where their protection can be blocked.",
         "discovered_attack": "You are handling discovered attacks well. Keep noticing the slider behind the front piece before lines open.",
         "double_check": "You are handling double-check patterns well. Keep tracking discovered-check setups around your king.",
+        "trapped_piece": "You are handling trapped-piece patterns well. Keep giving your pieces escape squares and noticing when enemy pieces have run out of safe moves.",
     }
     return messages.get(
         tag,
