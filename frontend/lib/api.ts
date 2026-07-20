@@ -11,6 +11,8 @@ import type { PlayerProfile } from "@/types/profile";
 import { supabase } from "@/lib/supabase";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const LICHESS_GAME_UNAVAILABLE_MESSAGE =
+  "This game could not be opened on Lichess. Please check that the game link is valid and publicly accessible.";
 
 function formatApiError(body: ApiErrorBody, status: number): string {
   if (typeof body.detail === "string") {
@@ -218,6 +220,15 @@ export async function importStoredGameToLichess(gameId: string): Promise<string>
       message = formatApiError(body, response.status);
     } catch {
       // keep generic message
+    }
+    if (
+      response.status === 400 ||
+      response.status === 404 ||
+      response.status === 410 ||
+      response.status === 422 ||
+      /Lichess import failed with status (400|404|410|422)/i.test(message)
+    ) {
+      message = LICHESS_GAME_UNAVAILABLE_MESSAGE;
     }
     throw new Error(message);
   }

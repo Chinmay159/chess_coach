@@ -75,6 +75,7 @@ export default function StoredGamePage() {
         summary: data.summary,
         issues: data.issues,
         highlights: data.highlights ?? [],
+        tactical_events: data.tactical_events ?? [],
         coaching_notes: data.coaching_notes,
       });
       setPlayerColor(data.player_color);

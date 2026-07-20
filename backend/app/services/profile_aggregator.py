@@ -4,6 +4,7 @@ from typing import Optional
 from app.db.repository import StoredGame
 from app.models.profile_schemas import GamePhase, PlayerProfile, DailyMetrics
 from app.models.schemas import MistakeCategory
+from app.services.player_insights import build_player_insights
 
 # Phase boundaries by full-move number (simple MVP heuristic).
 OPENING_MAX_MOVE = 10
@@ -238,6 +239,8 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
             common_patterns=["No games stored yet — analyze PGNs with a user ID to build your profile."],
             strengths=[],
             weaknesses=[],
+            strength_insights=[],
+            weakness_insights=[],
             error_trend=[],
         )
 
@@ -258,14 +261,24 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
         if _is_player_win(game):
             wins += 1
 
+        if game.tactical_events:
+            tactic_counts.update(event.motif for event in game.tactical_events)
+
         for issue in game.issues:
             total_centipawn_loss += issue.centipawn_loss
             category_counts[issue.category] += 1
-            normalized_tags = {
-                _normalize_tactic_tag(tag)
-                for tag in issue.tactical_tags
-            }
-            tactic_counts.update(normalized_tags)
+            if game.tactical_events:
+                normalized_tags = {
+                    event.motif
+                    for event in issue.tactical_events
+                    if event.player_interaction != "found"
+                }
+            else:
+                normalized_tags = {
+                    _normalize_tactic_tag(tag)
+                    for tag in issue.tactical_tags
+                }
+                tactic_counts.update(normalized_tags)
             if issue.category in (MistakeCategory.MISTAKE, MistakeCategory.BLUNDER):
                 severe_tactic_counts.update(normalized_tags)
             if issue.category == MistakeCategory.BLUNDER:
@@ -309,6 +322,7 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
     )
 
     error_trend = _calculate_error_trend(games)
+    strength_insights, weakness_insights = build_player_insights(games)
 
     return PlayerProfile(
         total_games=len(games),
@@ -321,8 +335,18 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
         inaccuracy_rate=round(inaccuracy_rate, 4),
         most_common_phase_of_loss=most_common_phase,
         common_patterns=common_patterns,
-        strengths=strengths,
-        weaknesses=weaknesses,
+        strengths=[
+            f"{insight.pattern} {insight.evidence} {insight.recommendation}"
+            for insight in strength_insights
+        ]
+        or strengths[:5],
+        weaknesses=[
+            f"{insight.pattern} {insight.evidence} {insight.recommendation}"
+            for insight in weakness_insights
+        ]
+        or weaknesses[:5],
+        strength_insights=strength_insights,
+        weakness_insights=weakness_insights,
         error_trend=error_trend,
     )
 

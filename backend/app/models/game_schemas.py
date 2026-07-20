@@ -2,7 +2,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from app.models.schemas import GameSummary, MoveHighlight, MoveIssue, PlayerColor
+from app.models.schemas import GameSummary, MoveHighlight, MoveIssue, PlayerColor, TacticalEvent
 
 
 class StoredGameListItem(BaseModel):
@@ -51,4 +51,5 @@ class StoredGameDetailResponse(BaseModel):
     summary: GameSummary
     issues: list[MoveIssue]
     highlights: list[MoveHighlight] = Field(default_factory=list)
+    tactical_events: list[TacticalEvent] = Field(default_factory=list)
     coaching_notes: Optional[str] = None

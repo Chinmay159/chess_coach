@@ -165,6 +165,9 @@ def _validate_candidate(
         consequence=TacticalConsequence(
             material_swing_cp=candidate.material_swing_cp,
             evaluation_swing_cp=context.evaluation_swing,
+            eval_after_move_cp=context.eval_after_played_cp
+            if candidate.interaction in ("found", "allowed")
+            else context.eval_after_best_cp,
             forced_mate=candidate.forced_mate,
             wins_piece=candidate.wins_piece,
             creates_major_threat=candidate.creates_major_threat,
@@ -215,7 +218,15 @@ def _score_importance(candidate: TacticalCandidate, context: TacticalContext) ->
 
 def _dedupe_events(events: list[TacticalEvent]) -> list[TacticalEvent]:
     primary_by_key: dict[tuple, TacticalEvent] = {}
-    for event in sorted(events, key=lambda item: item.relevance.importance, reverse=True):
+
+    def priority(event: TacticalEvent) -> tuple[int, float]:
+        motif_priority = {
+            "pin": 3,
+            "skewer": 2,
+        }.get(event.motif, 1)
+        return motif_priority, event.relevance.importance
+
+    for event in sorted(events, key=priority, reverse=True):
         key = (
             event.player_interaction,
             tuple(sorted(event.involved_squares)),

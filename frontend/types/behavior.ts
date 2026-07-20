@@ -38,6 +38,9 @@ export interface StrategicPatterns {
 
 export interface ConversionIssues {
   won_positions_lost_rate: number;
+  drawn_positions_lost_rate?: number;
+  drawn_positions_lost_evidence?: Record<string, unknown>[];
+  drawn_positions_lost_eligible_games?: number;
 }
 
 export interface DecisionProfile {
@@ -47,16 +50,46 @@ export interface DecisionProfile {
   common_loss_phase: GamePhase;
 }
 
+export interface PlayerInsightEvidence {
+  count: number;
+  games_affected: number;
+  total_games: number;
+  total_player_moves: number;
+  severity_cp: number;
+  phase?: GamePhase | null;
+  recent_count: number;
+  earlier_count: number;
+  sample_warning?: string | null;
+}
+
+export interface PlayerInsight {
+  kind: string;
+  category: string;
+  key: string;
+  title: string;
+  pattern: string;
+  evidence: string;
+  interpretation: string;
+  recommendation: string;
+  confidence: number;
+  score: number;
+  trend: "improving" | "worsening" | "stable" | "newly_emerging" | "insufficient_data" | string;
+  evidence_details: PlayerInsightEvidence;
+}
+
 export interface BehaviorModel {
   total_games: number;
   tactical_patterns: TacticalPatterns;
   tactical_motif_rates: TacticalMotifRates;
   advanced_tactical_motif_rates?: AdvancedTacticalMotifRates;
+  tactical_motif_interaction_rates?: Record<string, Record<string, number>>;
   strategic_patterns: StrategicPatterns;
   conversion_issues: ConversionIssues;
   decision_profile: DecisionProfile;
   top_behavioral_issues: string[];
   top_strength_behaviors: string[];
+  weakness_insights?: PlayerInsight[];
+  strength_insights?: PlayerInsight[];
 }
 
 export interface BehaviorAnalyzeRequest {

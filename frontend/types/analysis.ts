@@ -9,6 +9,7 @@ export type MoveHighlightCategory = "spectacular";
 export interface TacticalConsequence {
   material_swing_cp?: number | null;
   evaluation_swing_cp?: number | null;
+  eval_after_move_cp?: number | null;
   forced_mate: boolean;
   wins_piece: boolean;
   creates_major_threat: boolean;
@@ -90,6 +91,7 @@ export interface AnalysisResponse {
   summary: GameSummary;
   issues: MoveIssue[];
   highlights?: MoveHighlight[];
+  tactical_events?: TacticalEvent[];
   coaching_notes?: string | null;
 }
 

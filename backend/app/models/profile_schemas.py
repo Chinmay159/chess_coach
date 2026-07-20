@@ -3,6 +3,8 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
+from app.models.insight_schemas import PlayerInsight
+
 
 class GamePhase(str, Enum):
     OPENING = "opening"
@@ -35,4 +37,6 @@ class PlayerProfile(BaseModel):
     common_patterns: list[str]
     strengths: list[str]
     weaknesses: list[str]
+    strength_insights: list[PlayerInsight] = Field(default_factory=list)
+    weakness_insights: list[PlayerInsight] = Field(default_factory=list)
     error_trend: list[DailyMetrics] = Field(default_factory=list)

@@ -36,6 +36,7 @@ def get_cached_behavior(user_id: str, fingerprint: str) -> BehaviorModel | None:
     payload = json.loads(data["result_json"])
     decision = payload.setdefault("decision_profile", {})
     decision.setdefault("forcing_move_rate", 0.0)
+    payload.setdefault("tactical_motif_interaction_rates", {})
     tactical = payload.setdefault("tactical_patterns", {})
     tactical.setdefault("missed_mate_opportunities", 0.0)
     motif_rates = payload.setdefault("tactical_motif_rates", {})

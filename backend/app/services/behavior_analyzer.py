@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from app.db.repository import StoredGame
 from app.models.behavior_schemas import (
     AdvancedTacticalMotifRates,
@@ -13,8 +15,31 @@ from app.models.behavior_schemas import (
 )
 from app.models.profile_schemas import GamePhase
 from app.services.behavior_scanner import aggregate_signals, scan_game
+from app.services.player_insights import build_player_insights
 
 WINNING_CP = 200
+DRAWISH_CP = 80
+DRAWN_LOSS_DRAWISH_CP = 80
+DRAWN_LOSS_CLEARLY_LOSING_CP = -200
+DRAWN_LOSS_CLEARLY_WINNING_CP = 200
+DRAWN_LOSS_MIN_MOVE_NUMBER = 11
+DRAWN_LOSS_MIN_EQUAL_SNAPSHOTS = 2
+DRAWN_LOSS_MIN_WINDOW_PLIES = 4
+
+
+@dataclass(frozen=True)
+class EvalPoint:
+    ply: int
+    move_number: int
+    eval_cp: int
+    source: str
+
+
+@dataclass(frozen=True)
+class DrawnLossDetection:
+    eligible: bool
+    lost: bool
+    evidence: dict | None = None
 
 
 def _rate(numerator: int, denominator: int) -> float:
@@ -51,12 +76,172 @@ def _advanced_motif_rates(agg) -> AdvancedTacticalMotifRates:
     )
 
 
-def _games_with_winning_peak(games: list[StoredGame]) -> int:
-    count = 0
+def _motif_interaction_rates(agg) -> dict[str, dict[str, float]]:
+    moves = max(agg.total_player_moves, 1)
+    rates: dict[str, dict[str, float]] = {}
+    for (motif, interaction), count in agg.tactic_interaction_counts.items():
+        motif_rates = rates.setdefault(
+            motif,
+            {"found": 0.0, "missed": 0.0, "allowed": 0.0},
+        )
+        motif_rates[interaction] = _rate(count, moves)
+    return rates
+
+
+def _is_player_loss(game: StoredGame) -> bool:
+    result = game.summary.result
+    if result == "1-0":
+        return game.player_color == "black"
+    if result == "0-1":
+        return game.player_color == "white"
+    return False
+
+
+def _eval_timeline_points(game: StoredGame) -> list[EvalPoint]:
+    raw_timeline = getattr(game, "eval_timeline", None)
+    points: list[EvalPoint] = []
+    if raw_timeline:
+        for item in raw_timeline:
+            ply = getattr(item, "ply", None)
+            move_number = getattr(item, "move_number", None)
+            eval_cp = getattr(item, "eval_cp", None)
+            if isinstance(item, dict):
+                ply = item.get("ply", ply)
+                move_number = item.get("move_number", move_number)
+                eval_cp = item.get("eval_cp", item.get("evaluation_cp", eval_cp))
+            if ply is None or eval_cp is None:
+                continue
+            points.append(
+                EvalPoint(
+                    ply=int(ply),
+                    move_number=int(move_number if move_number is not None else (int(ply) + 1) // 2),
+                    eval_cp=int(eval_cp),
+                    source="timeline",
+                )
+            )
+
+    if points:
+        return sorted(points, key=lambda point: point.ply)
+
+    for issue in game.issues:
+        points.append(
+            EvalPoint(
+                ply=issue.ply * 2 - 1,
+                move_number=issue.move_number,
+                eval_cp=issue.eval_before_cp,
+                source="issue_before",
+            )
+        )
+        points.append(
+            EvalPoint(
+                ply=issue.ply * 2,
+                move_number=issue.move_number,
+                eval_cp=issue.eval_after_played_cp,
+                source="issue_after",
+            )
+        )
+    return sorted(points, key=lambda point: point.ply)
+
+
+def _drawn_position_loss_detection(game: StoredGame) -> DrawnLossDetection:
+    points = [
+        point
+        for point in _eval_timeline_points(game)
+        if point.move_number >= DRAWN_LOSS_MIN_MOVE_NUMBER
+    ]
+    if not points:
+        return DrawnLossDetection(eligible=False, lost=False)
+
+    equal_window: list[EvalPoint] = []
+    best_window: list[EvalPoint] = []
+    was_clearly_winning = False
+
+    for point in points:
+        if point.eval_cp >= DRAWN_LOSS_CLEARLY_WINNING_CP:
+            was_clearly_winning = True
+            equal_window = []
+            continue
+        if abs(point.eval_cp) <= DRAWN_LOSS_DRAWISH_CP:
+            equal_window.append(point)
+            if (
+                len(equal_window) >= DRAWN_LOSS_MIN_EQUAL_SNAPSHOTS
+                and equal_window[-1].ply - equal_window[0].ply >= DRAWN_LOSS_MIN_WINDOW_PLIES
+            ):
+                best_window = list(equal_window)
+            continue
+        if point.eval_cp <= DRAWN_LOSS_CLEARLY_LOSING_CP:
+            break
+        equal_window = []
+
+    if was_clearly_winning:
+        return DrawnLossDetection(eligible=False, lost=False)
+    if not best_window:
+        return DrawnLossDetection(eligible=False, lost=False)
+
+    if not _is_player_loss(game):
+        return DrawnLossDetection(eligible=True, lost=False)
+
+    for issue in game.issues:
+        if issue.move_number < DRAWN_LOSS_MIN_MOVE_NUMBER:
+            continue
+        category = issue.category.value if hasattr(issue.category, "value") else str(issue.category)
+        if category not in {"mistake", "blunder"}:
+            continue
+        if abs(issue.eval_before_cp) > DRAWN_LOSS_DRAWISH_CP:
+            continue
+        if issue.eval_after_played_cp > DRAWN_LOSS_CLEARLY_LOSING_CP:
+            continue
+        if issue.ply < best_window[-1].ply // 2:
+            continue
+        return DrawnLossDetection(
+            eligible=True,
+            lost=True,
+            evidence={
+                "game_id": game.id,
+                "public_id": game.public_id,
+                "window_start_ply": best_window[0].ply,
+                "window_end_ply": best_window[-1].ply,
+                "window_start_move": best_window[0].move_number,
+                "window_end_move": best_window[-1].move_number,
+                "collapse_ply": issue.ply,
+                "collapse_move_number": issue.move_number,
+                "collapse_move": issue.player_move,
+                "eval_before_cp": issue.eval_before_cp,
+                "eval_after_cp": issue.eval_after_played_cp,
+                "source": best_window[-1].source,
+            },
+        )
+
+    return DrawnLossDetection(eligible=True, lost=False)
+
+
+def _conversion_position_counts(games: list[StoredGame]) -> tuple[int, int, int, int, list[dict]]:
+    winning_eligible = 0
+    winning_lost = 0
+    drawn_eligible = 0
+    drawn_lost = 0
+    drawn_loss_evidence: list[dict] = []
+
     for game in games:
-        if any(issue.eval_after_played_cp >= WINNING_CP for issue in game.issues):
-            count += 1
-    return count
+        had_winning_snapshot = any(
+            issue.eval_before_cp >= WINNING_CP or issue.eval_after_played_cp >= WINNING_CP
+            for issue in game.issues
+        )
+        drawn_detection = _drawn_position_loss_detection(game)
+        player_lost = _is_player_loss(game)
+
+        if had_winning_snapshot:
+            winning_eligible += 1
+            if player_lost:
+                winning_lost += 1
+        if not had_winning_snapshot and drawn_detection.eligible:
+            drawn_eligible += 1
+            if drawn_detection.lost:
+                drawn_lost += 1
+                if drawn_detection.evidence is not None:
+                    drawn_loss_evidence.append(drawn_detection.evidence)
+
+    return winning_eligible, winning_lost, drawn_eligible, drawn_lost, drawn_loss_evidence
 
 
 def _aggressiveness_score(agg) -> float:
@@ -205,12 +390,16 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
                 double_check=0.0,
                 trapped_piece=0.0,
             ),
+            tactical_motif_interaction_rates={},
             strategic_patterns=StrategicPatterns(
                 development_delay_rate=0.0,
                 king_safety_issues=0.0,
                 center_control_issues=0.0,
             ),
-            conversion_issues=ConversionIssues(won_positions_lost_rate=0.0),
+            conversion_issues=ConversionIssues(
+                won_positions_lost_rate=0.0,
+                drawn_positions_lost_rate=0.0,
+            ),
             decision_profile=DecisionProfile(
                 aggressiveness_score=50.0,
                 forcing_move_rate=0.0,
@@ -221,11 +410,13 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
                 "No games stored yet — analyze PGNs with a user ID first.",
             ],
             top_strength_behaviors=[],
+            weakness_insights=[],
+            strength_insights=[],
         )
 
     game_signals = [scan_game(game) for game in games]
     agg = aggregate_signals(game_signals)
-    games_with_peak = _games_with_winning_peak(games)
+    winning_eligible, winning_lost, drawn_eligible, drawn_lost, drawn_loss_evidence = _conversion_position_counts(games)
 
     moves = max(agg.total_player_moves, 1)
     total_games = max(agg.total_games, 1)
@@ -242,10 +433,10 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
         center_control_issues=_rate(agg.center_control_events, total_games),
     )
     conversion = ConversionIssues(
-        won_positions_lost_rate=_rate(
-            agg.conversion_failures,
-            max(games_with_peak, 1),
-        ),
+        won_positions_lost_rate=_rate(winning_lost or agg.conversion_failures, winning_eligible),
+        drawn_positions_lost_rate=_rate(drawn_lost, drawn_eligible),
+        drawn_positions_lost_evidence=drawn_loss_evidence,
+        drawn_positions_lost_eligible_games=drawn_eligible,
     )
 
     blunder_rate = _rate(agg.blunders, moves)
@@ -257,14 +448,27 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
         common_loss_phase=_common_loss_phase(agg),
     )
 
+    strength_insights, weakness_insights = build_player_insights(games)
+
     return BehaviorModel(
         total_games=total_games,
         tactical_patterns=tactical,
         tactical_motif_rates=_motif_rates(agg),
         advanced_tactical_motif_rates=_advanced_motif_rates(agg),
+        tactical_motif_interaction_rates=_motif_interaction_rates(agg),
         strategic_patterns=strategic,
         conversion_issues=conversion,
         decision_profile=decision,
-        top_behavioral_issues=_top_issues(tactical, strategic, conversion),
-        top_strength_behaviors=_top_strengths(agg, tactical, strategic, conversion),
+        top_behavioral_issues=[
+            f"{insight.pattern} {insight.evidence} {insight.recommendation}"
+            for insight in weakness_insights
+        ]
+        or _top_issues(tactical, strategic, conversion),
+        top_strength_behaviors=[
+            f"{insight.pattern} {insight.evidence} {insight.recommendation}"
+            for insight in strength_insights
+        ]
+        or _top_strengths(agg, tactical, strategic, conversion),
+        weakness_insights=weakness_insights,
+        strength_insights=strength_insights,
     )

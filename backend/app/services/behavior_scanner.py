@@ -31,6 +31,7 @@ class GameBehaviorSignals:
     blunders: int = 0
     mistakes: int = 0
     tactic_counts: Counter = field(default_factory=Counter)
+    tactic_interaction_counts: Counter = field(default_factory=Counter)
     phase_loss_counts: Counter = field(default_factory=Counter)
 
 
@@ -52,6 +53,7 @@ class AggregateBehaviorSignals:
     mistakes: int = 0
     tactic_counts: Counter = field(default_factory=Counter)
     tactic_game_counts: Counter = field(default_factory=Counter)
+    tactic_interaction_counts: Counter = field(default_factory=Counter)
     phase_loss_counts: Counter = field(default_factory=Counter)
 
 
@@ -134,6 +136,9 @@ def scan_game(game: StoredGame) -> GameBehaviorSignals:
         return signals
 
     issue_by_ply = {issue.ply: issue for issue in game.issues}
+    events_by_ply: dict[int, list] = {}
+    for event in game.tactical_events:
+        events_by_ply.setdefault(event.ply, []).append(event)
     board = pgn_game.board()
 
     peak_eval = 0
@@ -160,13 +165,14 @@ def scan_game(game: StoredGame) -> GameBehaviorSignals:
             signals.capture_or_check_moves += 1
 
         if issue:
-            for tag in issue.tactical_tags:
-                motif = {
-                    "missed_fork": "fork",
-                    "missed_skewer": "skewer",
-                    "hung_piece": "hanging_piece",
-                }.get(tag, tag)
-                signals.tactic_counts[motif] += 1
+            if not game.tactical_events:
+                for tag in issue.tactical_tags:
+                    motif = {
+                        "missed_fork": "fork",
+                        "missed_skewer": "skewer",
+                        "hung_piece": "hanging_piece",
+                    }.get(tag, tag)
+                    signals.tactic_counts[motif] += 1
 
             signals.phase_loss_counts[_phase_for_move(move_number)] += 1
             if issue.missed_mate:
@@ -196,6 +202,10 @@ def scan_game(game: StoredGame) -> GameBehaviorSignals:
         if _player_has_hanging_piece(board, player):
             if issue and issue.centipawn_loss >= SIGNIFICANT_DROP_CP:
                 signals.hanging_piece_events += 1
+
+        for event in events_by_ply.get(ply, []):
+            signals.tactic_counts[event.motif] += 1
+            signals.tactic_interaction_counts[(event.motif, event.player_interaction)] += 1
 
         if move_number == 10 and not checked_development:
             checked_development = True
@@ -237,5 +247,6 @@ def aggregate_signals(game_signals: list[GameBehaviorSignals]) -> AggregateBehav
         agg.mistakes += game.mistakes
         agg.tactic_counts.update(game.tactic_counts)
         agg.tactic_game_counts.update(game.tactic_counts.keys())
+        agg.tactic_interaction_counts.update(game.tactic_interaction_counts)
         agg.phase_loss_counts.update(game.phase_loss_counts)
     return agg

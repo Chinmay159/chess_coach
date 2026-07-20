@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import type { BehaviorModel } from "@/types/behavior";
+import type { BehaviorModel, PlayerInsight } from "@/types/behavior";
 import {
   ADVANCED_MOTIF_LABELS,
   ADVANCED_MOTIF_ORDER,
@@ -56,6 +56,51 @@ function formatRateLabel(rate: number): string {
   return `${(rate * 100).toFixed(1)}%`;
 }
 
+function formatTrend(trend: string): string {
+  return trend
+    .split("_")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function InsightCard({ insight, tone }: { insight: PlayerInsight; tone: "strength" | "weakness" }) {
+  const borderClass =
+    tone === "strength" ? "border-[var(--win-sage)]" : "border-[var(--blunder-red)]";
+  const accentClass =
+    tone === "strength" ? "text-[var(--primary)]" : "text-[var(--blunder-red)]";
+
+  return (
+    <article className={`rounded-xl border ${borderClass} bg-[var(--surface-container-lowest)] px-4 py-3`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className={`text-sm font-bold ${accentClass}`}>{insight.title}</h3>
+        {insight.trend !== "insufficient_data" && (
+          <span className="rounded-full border border-[var(--outline-variant)] bg-[var(--surface-container)] px-2 py-0.5 text-[11px] font-semibold text-[var(--on-surface-variant)]">
+            {formatTrend(insight.trend)}
+          </span>
+        )}
+      </div>
+      <p className="mt-2 text-sm font-semibold text-[var(--on-surface)]">{insight.pattern}</p>
+      <p className="mt-2 text-sm text-[var(--on-surface-variant)]">
+        <span className="font-semibold text-[var(--on-surface)]">Evidence: </span>
+        {insight.evidence}
+      </p>
+      <p className="mt-2 text-sm text-[var(--on-surface-variant)]">
+        <span className="font-semibold text-[var(--on-surface)]">Interpretation: </span>
+        {insight.interpretation}
+      </p>
+      <p className="mt-2 text-sm text-[var(--on-surface)]">
+        <span className="font-semibold">Work on: </span>
+        {insight.recommendation}
+      </p>
+      {insight.evidence_details.sample_warning && (
+        <p className="mt-2 text-xs text-[var(--on-surface-variant)]">
+          {insight.evidence_details.sample_warning}
+        </p>
+      )}
+    </article>
+  );
+}
+
 function forcingMoveLabel(rate: number): string {
   if (rate < 0.06) {
     return "Low";
@@ -94,7 +139,7 @@ function TacticalTendenciesCard({
   const clampedScore = Math.max(0, Math.min(100, aggressivenessScore));
 
   return (
-    <section className="premium-panel h-full rounded-2xl p-6">
+    <section className="premium-panel flex h-full flex-col rounded-2xl p-6">
       <div className="mb-4 flex items-center justify-between gap-4">
         <h2 className="text-lg font-semibold text-[var(--on-surface)]">
           Tactical Tendencies
@@ -104,8 +149,8 @@ function TacticalTendenciesCard({
         </span>
       </div>
 
-      <div className="space-y-4">
-        <div className="space-y-2">
+      <div className="flex flex-1 flex-col justify-between gap-4">
+        <div className="flex flex-1 flex-col justify-center space-y-2">
           <div className="flex justify-between text-sm font-semibold">
             <span className="text-[var(--on-surface-variant)]">Solid</span>
             <span className="text-[var(--primary)]">Aggressive</span>
@@ -147,7 +192,6 @@ function TacticalTendenciesCard({
 
 export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
   const {
-    tactical_patterns: t,
     tactical_motif_rates: motifs,
     advanced_tactical_motif_rates: advancedMotifs,
     strategic_patterns: s,
@@ -161,6 +205,8 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
   const advancedMotifEntries = ADVANCED_MOTIF_ORDER.map(
     (key) => [key, advancedMotifRates[key] ?? 0] as const,
   );
+  // const weaknessInsights = model.weakness_insights ?? [];
+  // const strengthInsights = model.strength_insights ?? [];
 
   return (
     <div className="space-y-6">
@@ -172,25 +218,23 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
       <div className="grid items-stretch gap-6 lg:grid-cols-4">
         <div className="lg:col-span-3">
           <SectionCard
-            title="Tactical patterns"
+            title="Strategic & Conversion Patterns"
             accentClass="text-[var(--primary)]"
             className="h-full"
           >
             <MetricRow
-              label="Hanging piece frequency"
-              value={formatRate(t.hanging_piece_frequency)}
+              label="Development delay rate"
+              value={formatRate(s.development_delay_rate)}
+            />
+            <MetricRow label="King safety issues" value={formatRate(s.king_safety_issues)} />
+            <MetricRow label="Center control issues" value={formatRate(s.center_control_issues)} />
+            <MetricRow
+              label="Won positions lost rate"
+              value={formatRate(c.won_positions_lost_rate)}
             />
             <MetricRow
-              label="Missed tactical opportunities"
-              value={formatRate(t.missed_tactical_opportunities)}
-            />
-            <MetricRow
-              label="Missed mate opportunities"
-              value={formatRate(t.missed_mate_opportunities ?? 0)}
-            />
-            <MetricRow
-              label="Fork-related blunders"
-              value={formatRate(t.fork_related_blunders)}
+              label="Drawn positions lost rate"
+              value={formatRate(c.drawn_positions_lost_rate ?? 0)}
             />
           </SectionCard>
         </div>
@@ -254,22 +298,6 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
         </div>
       </SectionCard>
 
-      <SectionCard title="Strategic patterns" accentClass="text-[var(--secondary)]">
-        <MetricRow
-          label="Development delay rate"
-          value={formatRate(s.development_delay_rate)}
-        />
-        <MetricRow label="King safety issues" value={formatRate(s.king_safety_issues)} />
-        <MetricRow label="Center control issues" value={formatRate(s.center_control_issues)} />
-      </SectionCard>
-
-      <SectionCard title="Conversion issues" accentClass="text-[var(--blunder-red)]">
-        <MetricRow
-          label="Won positions lost rate"
-          value={formatRate(c.won_positions_lost_rate)}
-        />
-      </SectionCard>
-
       {/* <SectionCard title="Decision profile" accentClass="text-[var(--primary)]">
         <MetricRow
           label="Aggressiveness score"
@@ -279,22 +307,36 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
         <MetricRow label="Common loss phase" value={formatPhase(d.common_loss_phase)} />
       </SectionCard> */}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard title="Top behavioral issues" accentClass="text-[var(--blunder-red)]">
-          <ul className="space-y-2">
-            {model.top_behavioral_issues.map((item) => (
-              <li
-                key={item}
-                className="rounded-xl border border-[var(--blunder-red)] bg-[var(--surface-container-lowest)] px-4 py-3 text-sm text-[var(--on-surface)]"
-              >
-                {item}
-              </li>
-            ))}
-          </ul>
+          {weaknessInsights.length > 0 ? (
+            <div className="space-y-3">
+              {weaknessInsights.map((insight) => (
+                <InsightCard key={insight.key} insight={insight} tone="weakness" />
+              ))}
+            </div>
+          ) : (
+            <ul className="space-y-2">
+              {model.top_behavioral_issues.map((item) => (
+                <li
+                  key={item}
+                  className="rounded-xl border border-[var(--blunder-red)] bg-[var(--surface-container-lowest)] px-4 py-3 text-sm text-[var(--on-surface)]"
+                >
+                  {item}
+                </li>
+              ))}
+            </ul>
+          )}
         </SectionCard>
 
         <SectionCard title="Strength behaviors" accentClass="text-[var(--primary)]">
-          {model.top_strength_behaviors.length === 0 ? (
+          {strengthInsights.length > 0 ? (
+            <div className="space-y-3">
+              {strengthInsights.map((insight) => (
+                <InsightCard key={insight.key} insight={insight} tone="strength" />
+              ))}
+            </div>
+          ) : model.top_strength_behaviors.length === 0 ? (
             <p className="text-sm text-[var(--on-surface-variant)]">No strengths identified yet.</p>
           ) : (
             <ul className="space-y-2">
@@ -309,7 +351,7 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
             </ul>
           )}
         </SectionCard>
-      </div>
+      </div> */}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/AuthProvider";
 
@@ -14,6 +14,14 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    const storedTheme = window.localStorage.getItem("secondmove:theme");
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const shouldUseDark = storedTheme ? storedTheme === "dark" : prefersDark;
+
+    document.documentElement.classList.toggle("dark", shouldUseDark);
+  }, []);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -48,10 +56,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (!configured) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-xl items-center px-4 py-12">
-        <section className="w-full rounded-2xl border border-emerald-800/15 bg-white/85 p-6 text-stone-800 shadow-xl shadow-emerald-950/10">
-          <h1 className="text-xl font-semibold text-stone-950">Supabase auth is not configured</h1>
-          <p className="mt-3 text-sm text-stone-600">
+      <main className="mx-auto flex min-h-screen max-w-xl items-center bg-[var(--surface)] px-4 py-12 text-[var(--on-surface)]">
+        <section className="premium-panel w-full rounded-2xl p-6">
+          <h1 className="text-xl font-semibold text-[var(--on-surface)]">Supabase auth is not configured</h1>
+          <p className="mt-3 text-sm text-[var(--on-surface-variant)]">
             Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to
             `frontend/.env.local`, then restart the frontend dev server.
           </p>
@@ -62,15 +70,15 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-3xl items-center px-4 py-12 sm:px-6">
-        <section className="w-full rounded-2xl border border-emerald-800/15 bg-white/85 p-8 text-center shadow-xl shadow-emerald-950/10">
-          <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
+      <main className="mx-auto flex min-h-screen max-w-3xl items-center bg-[var(--surface)] px-4 py-12 text-[var(--on-surface)] sm:px-6">
+        <section className="premium-panel w-full rounded-2xl p-8 text-center">
+          <p className="text-sm font-semibold uppercase tracking-wider text-[var(--primary)]">
             Chess Coach
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-stone-950 sm:text-4xl">
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[var(--on-surface)] sm:text-4xl">
             Learn from your games
           </h1>
-          <p className="mx-auto mt-3 max-w-lg text-sm text-stone-600">
+          <p className="mx-auto mt-3 max-w-lg text-sm text-[var(--on-surface-variant)]">
             Getting your account ready...
           </p>
         </section>
@@ -83,12 +91,12 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl items-center px-4 py-12">
-      <section className="w-full rounded-2xl border border-emerald-800/15 bg-white/85 p-6 shadow-xl shadow-emerald-950/10 ring-1 ring-white/60">
-        <p className="text-sm font-medium uppercase tracking-wider text-emerald-700">
+    <main className="mx-auto flex min-h-screen max-w-xl items-center bg-[var(--surface)] px-4 py-12 text-[var(--on-surface)]">
+      <section className="premium-panel w-full rounded-2xl p-6">
+        <p className="text-sm font-medium uppercase tracking-wider text-[var(--primary)]">
           Chess Coach
         </p>
-        <h1 className="mt-2 text-2xl font-bold text-stone-950">
+        <h1 className="mt-2 text-2xl font-bold text-[var(--on-surface)]">
           {mode === "signin" ? "Sign in to continue" : "Create your account"}
         </h1>
 
@@ -96,7 +104,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           type="button"
           onClick={handleGoogleSignIn}
           disabled={submitting || googleSubmitting}
-          className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-stone-800 shadow-sm transition hover:border-stone-400 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40"
+          className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-5 py-3 text-sm font-semibold text-[var(--on-surface)] shadow-sm transition hover:border-[var(--primary)] hover:bg-[var(--surface-container)] disabled:cursor-not-allowed disabled:opacity-40"
         >
           <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5 shrink-0">
             <path
@@ -119,15 +127,15 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           {googleSubmitting ? "Connecting..." : "Continue with Google"}
         </button>
 
-        <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-[0.25em] text-stone-400">
-          <span className="h-px flex-1 bg-stone-200" />
+        <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-[0.25em] text-[var(--on-surface-variant)]">
+          <span className="h-px flex-1 bg-[var(--outline-variant)]" />
           or
-          <span className="h-px flex-1 bg-stone-200" />
+          <span className="h-px flex-1 bg-[var(--outline-variant)]" />
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-stone-700">
+            <label htmlFor="email" className="block text-sm font-medium text-[var(--on-surface)]">
               Email
             </label>
             <input
@@ -136,13 +144,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
               value={email}
               disabled={submitting}
               onChange={(event) => setEmail(event.target.value)}
-              className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-inner focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 disabled:opacity-50"
+              className="mt-2 w-full rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 py-2 text-sm text-[var(--on-surface)] shadow-inner outline-none transition placeholder:text-[var(--on-surface-variant)] focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--secondary-container)] disabled:opacity-50"
               required
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-stone-700">
+            <label htmlFor="password" className="block text-sm font-medium text-[var(--on-surface)]">
               Password
             </label>
             <input
@@ -151,18 +159,22 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
               value={password}
               disabled={submitting}
               onChange={(event) => setPassword(event.target.value)}
-              className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-inner focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 disabled:opacity-50"
+              className="mt-2 w-full rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 py-2 text-sm text-[var(--on-surface)] shadow-inner outline-none transition placeholder:text-[var(--on-surface-variant)] focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--secondary-container)] disabled:opacity-50"
               minLength={6}
               required
             />
           </div>
 
-          {message && <p className="text-sm text-amber-700">{message}</p>}
+          {message && (
+            <p className="rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container)] px-3 py-2 text-sm text-[var(--on-surface)]">
+              {message}
+            </p>
+          )}
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+            className="w-full rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-semibold text-[var(--on-primary)] shadow-md shadow-emerald-900/15 transition hover:bg-[var(--primary-container)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             {submitting
               ? "Working..."
@@ -178,7 +190,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
             setMode(mode === "signin" ? "signup" : "signin");
             setMessage("");
           }}
-          className="mt-4 text-sm font-medium text-stone-600 transition hover:text-emerald-800"
+          className="mt-4 text-sm font-medium text-[var(--on-surface-variant)] transition hover:text-[var(--primary)]"
         >
           {mode === "signin"
             ? "Need an account? Create one"

@@ -30,6 +30,7 @@ class TacticalConsequence(BaseModel):
 
     material_swing_cp: Optional[int] = None
     evaluation_swing_cp: Optional[int] = None
+    eval_after_move_cp: Optional[int] = None
     forced_mate: bool = False
     wins_piece: bool = False
     creates_major_threat: bool = False
@@ -128,5 +129,6 @@ class AnalysisResponse(BaseModel):
     summary: GameSummary
     issues: list[MoveIssue]
     highlights: list[MoveHighlight] = Field(default_factory=list)
+    tactical_events: list[TacticalEvent] = Field(default_factory=list)
     # Reserved for future natural-language coaching from an LLM.
     coaching_notes: Optional[str] = None

@@ -1,7 +1,7 @@
 from enum import Enum
-
 from pydantic import BaseModel, Field
 
+from app.models.insight_schemas import PlayerInsight
 from app.models.profile_schemas import GamePhase
 
 
@@ -50,6 +50,9 @@ class StrategicPatterns(BaseModel):
 
 class ConversionIssues(BaseModel):
     won_positions_lost_rate: float
+    drawn_positions_lost_rate: float = 0.0
+    drawn_positions_lost_evidence: list[dict] = Field(default_factory=list)
+    drawn_positions_lost_eligible_games: int = 0
 
 
 class DecisionProfile(BaseModel):
@@ -64,8 +67,11 @@ class BehaviorModel(BaseModel):
     tactical_patterns: TacticalPatterns
     tactical_motif_rates: TacticalMotifRates
     advanced_tactical_motif_rates: AdvancedTacticalMotifRates = Field(default_factory=AdvancedTacticalMotifRates)
+    tactical_motif_interaction_rates: dict[str, dict[str, float]] = Field(default_factory=dict)
     strategic_patterns: StrategicPatterns
     conversion_issues: ConversionIssues
     decision_profile: DecisionProfile
     top_behavioral_issues: list[str]
     top_strength_behaviors: list[str]
+    weakness_insights: list[PlayerInsight] = Field(default_factory=list)
+    strength_insights: list[PlayerInsight] = Field(default_factory=list)

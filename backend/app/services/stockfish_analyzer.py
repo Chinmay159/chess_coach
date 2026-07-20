@@ -137,7 +137,15 @@ class SkewerContext:
     attacker_piece: chess.Piece
     front_piece: chess.Piece
     back_piece: chess.Piece
+    front_square: chess.Square
+    back_square: chess.Square
     material_gain_cp: int
+
+
+@dataclass(frozen=True)
+class LineTarget:
+    square: chess.Square
+    piece: chess.Piece
 
 
 @dataclass(frozen=True)
@@ -276,6 +284,8 @@ def _pin_exposes_material_loss(board: chess.Board, context: PinContext, player: 
 
     anchor_value = _piece_value_for_tactic(context.anchor_piece)
     attacker_value = _piece_value_for_tactic(context.attacker_piece)
+    if anchor_value <= attacker_value:
+        return False
 
     board_without_pinned_piece = board.copy(stack=False)
     board_without_pinned_piece.remove_piece_at(context.pinned_square)
@@ -379,6 +389,12 @@ def _piece_value_for_tactic(piece: chess.Piece) -> int:
     return PIECE_VALUES_CP.get(piece.piece_type, 0)
 
 
+def _piece_has_legal_move_from(board: chess.Board, square: chess.Square, color: chess.Color) -> bool:
+    probe = board.copy(stack=False)
+    probe.turn = color
+    return any(move.from_square == square for move in probe.legal_moves)
+
+
 def _captured_piece_for_move(board: chess.Board, move: chess.Move) -> chess.Piece | None:
     if board.is_en_passant(move):
         target_square = chess.square(chess.square_file(move.to_square), chess.square_rank(move.from_square))
@@ -442,14 +458,16 @@ def _skewer_context(
         or attacker.piece_type not in (chess.BISHOP, chess.ROOK, chess.QUEEN)
     ):
         return None
-    if _legal_capture_attackers(board_after, candidate_move.to_square, not player):
-        return None
+    for capture_square in _legal_capture_attackers(board_after, candidate_move.to_square, not player):
+        capturing_piece = board_after.piece_at(capture_square)
+        if capturing_piece is not None and _piece_value_for_tactic(capturing_piece) <= _piece_value_for_tactic(attacker):
+            return None
 
     for file_step, rank_step in RAY_DIRECTIONS:
         if not _slider_matches_direction(attacker, file_step, rank_step):
             continue
 
-        front_piece: chess.Piece | None = None
+        front_target: LineTarget | None = None
         square = _square_after_step(candidate_move.to_square, file_step, rank_step)
 
         while square is not None:
@@ -461,21 +479,29 @@ def _skewer_context(
             if piece.color == player:
                 break
 
-            if front_piece is None:
+            if front_target is None:
                 if piece.piece_type not in SKEWER_TARGET_NAMES:
                     break
-                front_piece = piece
+                front_target = LineTarget(square=square, piece=piece)
                 square = _square_after_step(square, file_step, rank_step)
                 continue
 
             if piece.piece_type in SKEWER_TARGET_NAMES:
+                front_value = _piece_value_for_tactic(front_target.piece)
+                back_value = _piece_value_for_tactic(piece)
+                if front_value <= back_value:
+                    break
+                if not _piece_has_legal_move_from(board_after, front_target.square, not player):
+                    break
                 material_gain = _piece_value_for_tactic(piece) - _piece_value_for_tactic(attacker)
                 if material_gain < MIN_SKEWER_MATERIAL_GAIN_CP:
                     break
                 return SkewerContext(
                     attacker_piece=attacker,
-                    front_piece=front_piece,
+                    front_piece=front_target.piece,
                     back_piece=piece,
+                    front_square=front_target.square,
+                    back_square=square,
                     material_gain_cp=material_gain,
                 )
             break
@@ -1793,6 +1819,56 @@ def _candidate_from_legacy_result(
     )
 
 
+def _found_tactic_note(motif: str) -> str:
+    labels = {
+        "fork": "fork",
+        "skewer": "skewer",
+        "trapped_piece": "trapped-piece tactic",
+        "sacrifice": "sacrifice",
+        "removal_of_defender": "removal-of-the-defender tactic",
+        "discovered_attack": "discovered attack",
+        "double_check": "double check",
+        "promotion_tactic": "promotion tactic",
+        "hanging_piece": "hanging-piece tactic",
+        "pin": "pin tactic",
+    }
+    return f"You found a meaningful {labels.get(motif, motif.replace('_', ' '))}."
+
+
+def _found_candidate(
+    *,
+    motif: str,
+    move: chess.Move,
+    board_before: chess.Board,
+    board_after: chess.Board,
+    involved_squares: tuple[chess.Square, ...],
+    involved_pieces: tuple[chess.Piece, ...],
+    material_swing_cp: int | None = None,
+    creates_major_threat: bool = False,
+    forced_mate: bool = False,
+    validation_line: tuple[chess.Move, ...] = (),
+    deterministic_reasons: tuple[str, ...] = (),
+) -> TacticalCandidate:
+    return TacticalCandidate(
+        motif=motif,
+        note=_found_tactic_note(motif),
+        interaction="found",
+        move=move,
+        board_before=board_before,
+        board_after=board_after,
+        confidence=0.9,
+        importance=0.7 if motif in {"removal_of_defender", "interference", "overload", "sacrifice"} else 0.6,
+        involved_squares=involved_squares,
+        involved_pieces=involved_pieces,
+        material_swing_cp=material_swing_cp,
+        forced_mate=forced_mate,
+        wins_piece=material_swing_cp is not None and material_swing_cp >= MIN_DIRECT_MATERIAL_GAIN_CP,
+        creates_major_threat=creates_major_threat,
+        validation_line=validation_line,
+        deterministic_reasons=("player move validated as a tactical motif", *deterministic_reasons),
+    )
+
+
 def _interference_candidate(
     *,
     context: InterferenceContext,
@@ -1994,6 +2070,8 @@ def _legacy_candidate_detector(context: TacticalContext) -> list[TacticalCandida
         board_after: chess.Board,
     ) -> None:
         for tag in next_tags:
+            if _motif_for_legacy_tag(tag) == "skewer" and "pin" in emitted_tags:
+                continue
             if tag in emitted_tags:
                 continue
             candidate = _candidate_from_legacy_result(
@@ -2010,6 +2088,132 @@ def _legacy_candidate_detector(context: TacticalContext) -> list[TacticalCandida
 
     best_board_after = context.board_before.copy(stack=False)
     best_board_after.push(context.best_move)
+
+    if context.centipawn_loss < INACCURACY_CP:
+        found_fork = _fork_context(context.board_before, context.played_move, context.player)
+        if found_fork is not None:
+            candidates.append(
+                _found_candidate(
+                    motif="fork",
+                    move=context.played_move,
+                    board_before=context.board_before,
+                    board_after=context.board_after_played,
+                    involved_squares=(context.played_move.from_square, context.played_move.to_square),
+                    involved_pieces=(found_fork.attacker_piece, *found_fork.target_pieces),
+                    material_swing_cp=found_fork.material_gain_cp,
+                )
+            )
+            emitted_tags.add("fork")
+
+        found_skewer = _skewer_context(context.board_before, context.played_move, context.player)
+        if found_skewer is not None:
+            candidates.append(
+                _found_candidate(
+                    motif="skewer",
+                    move=context.played_move,
+                    board_before=context.board_before,
+                    board_after=context.board_after_played,
+                    involved_squares=(
+                        context.played_move.from_square,
+                        context.played_move.to_square,
+                        found_skewer.front_square,
+                        found_skewer.back_square,
+                    ),
+                    involved_pieces=(
+                        found_skewer.attacker_piece,
+                        found_skewer.front_piece,
+                        found_skewer.back_piece,
+                    ),
+                    material_swing_cp=found_skewer.material_gain_cp,
+                )
+            )
+            emitted_tags.add("skewer")
+
+        found_trapped = _trapped_piece_context(context.board_before, context.played_move, context.player)
+        if found_trapped is not None:
+            candidates.append(
+                _found_candidate(
+                    motif="trapped_piece",
+                    move=context.played_move,
+                    board_before=context.board_before,
+                    board_after=context.board_after_played,
+                    involved_squares=(context.played_move.from_square, context.played_move.to_square),
+                    involved_pieces=(found_trapped.attacker_piece, found_trapped.trapped_piece),
+                    material_swing_cp=found_trapped.material_gain_cp,
+                )
+            )
+            emitted_tags.add("trapped_piece")
+
+        found_sacrifice = _sacrifice_context(context.board_before, context.played_move, context.player)
+        if found_sacrifice is not None:
+            candidates.append(
+                _found_candidate(
+                    motif="sacrifice",
+                    move=context.played_move,
+                    board_before=context.board_before,
+                    board_after=context.board_after_played,
+                    involved_squares=(context.played_move.from_square, context.played_move.to_square),
+                    involved_pieces=(found_sacrifice.sacrificed_piece, found_sacrifice.captured_piece),
+                    material_swing_cp=MIN_DIRECT_MATERIAL_GAIN_CP,
+                    creates_major_threat=True,
+                )
+            )
+            emitted_tags.add("sacrifice")
+
+        found_removal = _removal_of_defender_context(context.board_before, context.played_move, context.player)
+        if found_removal is not None:
+            candidates.append(
+                _found_candidate(
+                    motif="removal_of_defender",
+                    move=context.played_move,
+                    board_before=context.board_before,
+                    board_after=context.board_after_played,
+                    involved_squares=(context.played_move.from_square, context.played_move.to_square),
+                    involved_pieces=(
+                        found_removal.attacker_piece,
+                        found_removal.defender_piece,
+                        found_removal.target_piece,
+                    ),
+                    material_swing_cp=MIN_DIRECT_MATERIAL_GAIN_CP,
+                )
+            )
+            emitted_tags.add("removal_of_defender")
+
+        found_discovered = _discovered_attack_context(context.board_before, context.played_move, context.player)
+        if found_discovered is not None:
+            motif = "double_check" if found_discovered.is_double_check else "discovered_attack"
+            candidates.append(
+                _found_candidate(
+                    motif=motif,
+                    move=context.played_move,
+                    board_before=context.board_before,
+                    board_after=context.board_after_played,
+                    involved_squares=(context.played_move.from_square, context.played_move.to_square),
+                    involved_pieces=(
+                        found_discovered.moved_piece,
+                        found_discovered.slider_piece,
+                        found_discovered.target_piece,
+                    ),
+                    creates_major_threat=True,
+                    forced_mate=False,
+                )
+            )
+            emitted_tags.add(motif)
+
+        if context.played_move.promotion is not None:
+            promoted = chess.Piece(context.played_move.promotion, context.player)
+            candidates.append(
+                _found_candidate(
+                    motif="promotion_tactic",
+                    move=context.played_move,
+                    board_before=context.board_before,
+                    board_after=context.board_after_played,
+                    involved_squares=(context.played_move.from_square, context.played_move.to_square),
+                    involved_pieces=(promoted,),
+                    material_swing_cp=PIECE_VALUES_CP.get(context.played_move.promotion, 900) - PIECE_VALUES_CP[chess.PAWN],
+                )
+            )
+            emitted_tags.add("promotion_tactic")
 
     for next_tags, next_note in (
         _promotion_tactical_tags(context.best_move, context.played_move),
@@ -2065,16 +2269,18 @@ def _legacy_candidate_detector(context: TacticalContext) -> list[TacticalCandida
         )
         if debug_candidate is not None:
             candidates.append(debug_candidate)
-    elif played_interference is not None:
-        debug_candidate = _interference_debug_candidate(
-            board_before=context.board_before,
-            candidate_move=context.played_move,
-            player=context.player,
-            interaction="found",
-            continuation=context.pv[1:],
+    elif played_interference is not None and context.centipawn_loss < INACCURACY_CP:
+        candidates.append(
+            _interference_candidate(
+                context=played_interference,
+                note=_found_tactic_note("interference"),
+                interaction="found",
+                move=context.played_move,
+                board_before=context.board_before,
+                board_after=context.board_after_played,
+            )
         )
-        if debug_candidate is not None:
-            candidates.append(debug_candidate)
+        emitted_tags.add("interference")
 
     best_overload = _overload_context(
         context.board_before,
@@ -2589,7 +2795,7 @@ def _is_spectacular_move(
 def analyze_game(
     pgn_text: str,
     player_color: str,
-) -> tuple[GameSummary, list[MoveIssue], list[MoveHighlight]]:
+) -> tuple[GameSummary, list[MoveIssue], list[MoveHighlight], list[TacticalEvent]]:
     """
     Walk the mainline, compare each played move to Stockfish's best move,
     and record inaccuracies, mistakes, blunders, and rare positive highlights.
@@ -2598,6 +2804,7 @@ def analyze_game(
     board = game.board()
     issues: list[MoveIssue] = []
     highlights: list[MoveHighlight] = []
+    all_tactical_events: list[TacticalEvent] = []
     depth = settings.stockfish_depth
 
     with chess.engine.SimpleEngine.popen_uci(settings.stockfish_path) as engine:
@@ -2614,19 +2821,18 @@ def analyze_game(
             eval_before = _snapshot_before_move(info, player_color)
             pv = info.get("pv") or []
             best_move = pv[0] if pv else move
-            if best_move == move:
-                board.push(move)
-                continue
-
-            board_best = board.copy()
-            board_best.push(best_move)
-            eval_after_best = _snapshot_after_move(board_best, engine, depth, player_color)
 
             board_played = board.copy()
             board_played.push(move)
             eval_after_played, opponent_reply, opponent_pv = _snapshot_and_best_move(
                 board_played, engine, depth, player_color
             )
+            if best_move == move:
+                eval_after_best = eval_after_played
+            else:
+                board_best = board.copy()
+                board_best.push(best_move)
+                eval_after_best = _snapshot_after_move(board_best, engine, depth, player_color)
 
             mate_like_loss = _mate_like_centipawn_loss(eval_after_best, eval_after_played)
             centipawn_loss = (
@@ -2658,26 +2864,28 @@ def analyze_game(
                 or allowed_opponent_mate_note
             )
 
+            tactical_context = TacticalContext(
+                board_before=board,
+                board_after_played=board_played,
+                played_move=move,
+                best_move=best_move,
+                opponent_reply=opponent_reply,
+                player=player,
+                color_name=color,
+                move_number=_full_move_number(ply),
+                ply=ply,
+                eval_before_cp=eval_before.cp,
+                eval_after_best_cp=eval_after_best.cp,
+                eval_after_played_cp=eval_after_played.cp,
+                centipawn_loss=centipawn_loss,
+                category=category.value if category is not None else "ok",
+                pv=tuple(pv),
+                opponent_pv=opponent_pv,
+            )
+            tactical_result = _detect_tactical_result(tactical_context)
+            all_tactical_events.extend(tactical_result.events)
+
             if category is not None:
-                tactical_context = TacticalContext(
-                    board_before=board,
-                    board_after_played=board_played,
-                    played_move=move,
-                    best_move=best_move,
-                    opponent_reply=opponent_reply,
-                    player=player,
-                    color_name=color,
-                    move_number=_full_move_number(ply),
-                    ply=ply,
-                    eval_before_cp=eval_before.cp,
-                    eval_after_best_cp=eval_after_best.cp,
-                    eval_after_played_cp=eval_after_played.cp,
-                    centipawn_loss=centipawn_loss,
-                    category=category.value,
-                    pv=tuple(pv),
-                    opponent_pv=opponent_pv,
-                )
-                tactical_result = _detect_tactical_result(tactical_context)
                 tactical_tags = tactical_result.tags
                 tactic_notes = tactical_result.notes
                 tactical_events = tactical_result.events
@@ -2741,12 +2949,12 @@ def analyze_game(
                 final_eval = _snapshot_after_move(board, engine, depth, player_color)
                 summary.result = _infer_unfinished_result(player_color, final_eval)
 
-    return summary, issues, highlights
+    return summary, issues, highlights, all_tactical_events
 
 
 def analyze_pgn_file(
     pgn_bytes: bytes,
     player_color: str,
-) -> tuple[GameSummary, list[MoveIssue], list[MoveHighlight]]:
+) -> tuple[GameSummary, list[MoveIssue], list[MoveHighlight], list[TacticalEvent]]:
     text = pgn_bytes.decode("utf-8", errors="replace")
     return analyze_game(text, player_color)

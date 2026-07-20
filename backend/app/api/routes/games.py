@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -30,9 +31,13 @@ from app.models.schemas import PlayerColor
 from app.services.stockfish_analyzer import infer_unfinished_game_result
 
 router = APIRouter(prefix="/games", tags=["games"])
+logger = logging.getLogger(__name__)
 
 RECENT_GAMES_LIMIT = 5
 LICHESS_IMPORT_URL = "https://lichess.org/api/import"
+LICHESS_GAME_UNAVAILABLE_MESSAGE = (
+    "This game could not be opened on Lichess. Please check that the game link is valid and publicly accessible."
+)
 MOTIF_TAG_ALIASES = {
     "checkmate": {"checkmate"},
     "fork": {"fork", "missed_fork"},
@@ -74,9 +79,23 @@ def _import_pgn_to_lichess(pgn_text: str) -> str:
                 body = response.read().decode("utf-8", errors="replace").strip()
                 final_url = body
     except HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace").strip()
+        logger.warning(
+            "Lichess import failed",
+            extra={
+                "status_code": exc.code,
+                "reason": exc.reason,
+                "response_body": body,
+            },
+        )
+        if exc.code in {400, 404, 410, 422}:
+            raise HTTPException(
+                status_code=422,
+                detail=LICHESS_GAME_UNAVAILABLE_MESSAGE,
+            ) from exc
         raise HTTPException(
             status_code=502,
-            detail=f"Lichess import failed with status {exc.code}.",
+            detail="Lichess could not import the game right now. Please try again later.",
         ) from exc
     except URLError as exc:
         raise HTTPException(
@@ -126,6 +145,11 @@ def _stored_game_list_item(game) -> StoredGameListItem:
 
 def _game_has_motif(game, motif: str) -> bool:
     motif_tags = MOTIF_TAG_ALIASES[motif]
+    if game.tactical_events:
+        return any(
+            (event.legacy_tag in motif_tags) or (event.motif in motif_tags)
+            for event in game.tactical_events
+        )
     return any(
         tag in motif_tags
         for issue in game.issues
@@ -211,6 +235,7 @@ async def get_stored_game(
         summary=game.summary,
         issues=game.issues,
         highlights=game.highlights,
+        tactical_events=game.tactical_events,
         coaching_notes=None,
     )
 
