@@ -261,26 +261,26 @@ export default function ErrorTrendChart({ trend }: ErrorTrendChartProps) {
             </p>
             <p className="mt-1 text-[var(--on-surface-variant)]">
               Games analyzed:{" "}
-              <span className="font-medium text-stone-900">
+              <span className="font-medium text-[var(--on-surface)]">
                 {trend[hoveredIndex].total_games}
               </span>
             </p>
             <div className="mt-2 space-y-1">
               <div className="flex items-center justify-between gap-4">
                 <span className="text-yellow-400">Inaccuracies:</span>
-                <span className="font-semibold text-stone-900">
+                <span className="text-right font-semibold text-[var(--on-surface)]">
                   {trend[hoveredIndex].avg_inaccuracy.toFixed(1)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="text-orange-400">Mistakes:</span>
-                <span className="font-semibold text-stone-900">
+                <span className="text-right font-semibold text-[var(--on-surface)]">
                   {trend[hoveredIndex].avg_mistake.toFixed(1)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="text-rose-500">Blunders:</span>
-                <span className="font-semibold text-stone-900">
+                <span className="text-right font-semibold text-[var(--on-surface)]">
                   {trend[hoveredIndex].avg_blunder.toFixed(1)}
                 </span>
               </div>

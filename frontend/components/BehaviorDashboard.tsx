@@ -1,31 +1,16 @@
+import Link from "next/link";
+
 import type { BehaviorModel } from "@/types/behavior";
+import {
+  ADVANCED_MOTIF_LABELS,
+  ADVANCED_MOTIF_ORDER,
+  MOTIF_LABELS,
+  MOTIF_ORDER,
+} from "@/lib/tacticalMotifs";
 
 interface BehaviorDashboardProps {
   model: BehaviorModel;
 }
-
-const MOTIF_LABELS: Record<keyof BehaviorModel["tactical_motif_rates"], string> = {
-  fork: "Fork",
-  pin: "Pin",
-  skewer: "Skewer",
-  double_attack: "Double Attack",
-  discovered_attack: "Discovered Attack",
-  discovered_check: "Discovered Check",
-  double_check: "Double Check",
-  deflection: "Deflection",
-  decoy_attraction: "Decoy / Attraction",
-  removal_of_defender: "Removal of the Defender",
-  overloading: "Overloading",
-  interference: "Interference",
-  clearance: "Clearance",
-  zwischenzug: "Zwischenzug / Intermediate Move",
-  trapped_piece: "Trapped Piece",
-  hanging_piece: "Hanging Piece",
-  back_rank_tactic: "Back-Rank Tactic",
-  mating_net: "Mating Net",
-  promotion_tactic: "Promotion Tactic",
-  sacrifice: "Sacrifice",
-};
 
 function MetricRow({ label, value }: { label: string; value: string }) {
   return (
@@ -39,14 +24,16 @@ function MetricRow({ label, value }: { label: string; value: string }) {
 function SectionCard({
   title,
   accentClass,
+  className = "",
   children,
 }: {
   title: string;
   accentClass: string;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className="premium-panel rounded-2xl p-6">
+    <section className={`premium-panel rounded-2xl p-6 ${className}`}>
       <h2 className={`text-lg font-semibold ${accentClass}`}>{title}</h2>
       <div className="mt-4">{children}</div>
     </section>
@@ -69,22 +56,111 @@ function formatRateLabel(rate: number): string {
   return `${(rate * 100).toFixed(1)}%`;
 }
 
+function forcingMoveLabel(rate: number): string {
+  if (rate < 0.06) {
+    return "Low";
+  }
+  if (rate <= 0.18) {
+    return "Moderate";
+  }
+  return "High";
+}
+
+function aggressionSummary(score: number): string {
+  if (score < 35) {
+    return "You lean heavily towards solid play.";
+  }
+  if (score < 50) {
+    return "You lean slightly towards solid play.";
+  }
+  if (score <= 60) {
+    return "Your play is balanced between solid and aggressive choices.";
+  }
+  if (score <= 75) {
+    return "You lean slightly towards aggressive play.";
+  }
+  return "You lean heavily towards aggressive play.";
+}
+
+function TacticalTendenciesCard({
+  aggressivenessScore,
+  forcingMoveRate,
+  riskTakingStyle,
+}: {
+  aggressivenessScore: number;
+  forcingMoveRate: number;
+  riskTakingStyle: string;
+}) {
+  const clampedScore = Math.max(0, Math.min(100, aggressivenessScore));
+
+  return (
+    <section className="premium-panel h-full rounded-2xl p-6">
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold text-[var(--on-surface)]">
+          Tactical Tendencies
+        </h2>
+        <span className="material-symbols-outlined text-[var(--secondary)]">
+          insights
+        </span>
+      </div>
+
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <div className="flex justify-between text-sm font-semibold">
+            <span className="text-[var(--on-surface-variant)]">Solid</span>
+            <span className="text-[var(--primary)]">Aggressive</span>
+          </div>
+          <div className="relative h-4 w-full overflow-hidden rounded-full bg-[var(--surface-container)]">
+            <div
+              className="absolute left-0 top-0 h-full rounded-full bg-[var(--primary)] transition-all duration-1000 ease-out"
+              style={{ width: `${clampedScore}%` }}
+            />
+            <div className="absolute left-1/2 top-0 h-full w-[2px] bg-[var(--surface-container-lowest)] opacity-70" />
+          </div>
+          <p className="mt-2 text-center text-xs leading-5 text-[var(--on-surface-variant)]">
+            {aggressionSummary(clampedScore)}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 py-2">
+            <span className="block text-xs font-semibold text-[var(--on-surface-variant)]">
+              Initiative
+            </span>
+            <span className="text-sm font-bold text-[var(--primary)]">
+              {forcingMoveLabel(forcingMoveRate)}
+            </span>
+          </div>
+          <div className="rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 py-2">
+            <span className="block text-xs font-semibold text-[var(--on-surface-variant)]">
+              Risk Taking
+            </span>
+            <span className="text-sm font-bold text-[var(--primary)]">
+              {formatRisk(riskTakingStyle)}
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
   const {
     tactical_patterns: t,
     tactical_motif_rates: motifs,
+    advanced_tactical_motif_rates: advancedMotifs,
     strategic_patterns: s,
     conversion_issues: c,
     decision_profile: d,
   } = model;
   const motifRates = motifs ?? ({} as BehaviorModel["tactical_motif_rates"]);
-  const motifEntries = Object.entries(motifRates) as [
-    keyof BehaviorModel["tactical_motif_rates"],
-    number,
-  ][];
-  const topMotifs = [...motifEntries]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 6);
+  const motifEntries = MOTIF_ORDER.map((key) => [key, motifRates[key] ?? 0] as const);
+  const advancedMotifRates =
+    advancedMotifs ?? ({} as NonNullable<BehaviorModel["advanced_tactical_motif_rates"]>);
+  const advancedMotifEntries = ADVANCED_MOTIF_ORDER.map(
+    (key) => [key, advancedMotifRates[key] ?? 0] as const,
+  );
 
   return (
     <div className="space-y-6">
@@ -93,43 +169,87 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
         heuristics from your moves and Stockfish evals
       </p>
 
-      <SectionCard title="Tactical patterns" accentClass="text-[var(--primary)]">
-        <MetricRow
-          label="Hanging piece frequency"
-          value={formatRate(t.hanging_piece_frequency)}
-        />
-        <MetricRow
-          label="Missed tactical opportunities"
-          value={formatRate(t.missed_tactical_opportunities)}
-        />
-        <MetricRow
-          label="Missed mate opportunities"
-          value={formatRate(t.missed_mate_opportunities ?? 0)}
-        />
-        <MetricRow
-          label="Fork-related blunders"
-          value={formatRate(t.fork_related_blunders)}
-        />
-      </SectionCard>
+      <div className="grid items-stretch gap-6 lg:grid-cols-4">
+        <div className="lg:col-span-3">
+          <SectionCard
+            title="Tactical patterns"
+            accentClass="text-[var(--primary)]"
+            className="h-full"
+          >
+            <MetricRow
+              label="Hanging piece frequency"
+              value={formatRate(t.hanging_piece_frequency)}
+            />
+            <MetricRow
+              label="Missed tactical opportunities"
+              value={formatRate(t.missed_tactical_opportunities)}
+            />
+            <MetricRow
+              label="Missed mate opportunities"
+              value={formatRate(t.missed_mate_opportunities ?? 0)}
+            />
+            <MetricRow
+              label="Fork-related blunders"
+              value={formatRate(t.fork_related_blunders)}
+            />
+          </SectionCard>
+        </div>
+        <div className="lg:col-span-1">
+          <TacticalTendenciesCard
+            aggressivenessScore={d.aggressiveness_score}
+            forcingMoveRate={d.forcing_move_rate ?? 0}
+            riskTakingStyle={d.risk_taking_style}
+          />
+        </div>
+      </div>
 
       <SectionCard title="Tactical motifs" accentClass="text-[var(--secondary)]">
         <p className="text-sm text-[var(--on-surface-variant)]">
-          Approximate motif rate per player move, derived from the current board-state
-          and engine output.
+          Share of stored games where each engine-backed tactic flag appears at
+          least once.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {topMotifs.map(([key, value]) => (
-            <div
+          {motifEntries.map(([key, value]) => (
+            <Link
               key={key}
-              className="rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-3"
+              href={`/behavior/motifs/${key}`}
+              className="group rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-3 transition hover:border-[var(--primary)] hover:bg-[var(--surface-container)]"
             >
               <p className="text-sm font-semibold text-[var(--on-surface)]">
                 {MOTIF_LABELS[key]}
               </p>
-              <p className="mt-1 text-xs text-[var(--on-surface-variant)]">
-                {formatRateLabel(value)}
+              <div className="mt-1 flex items-center justify-between gap-3 text-xs text-[var(--on-surface-variant)]">
+                <span>{formatRateLabel(value)} of games</span>
+                <span className="font-semibold text-[var(--secondary)] transition group-hover:text-[var(--primary)]">
+                  View games →
+                </span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Advanced tactical motifs" accentClass="text-[var(--primary)]">
+        <p className="text-sm text-[var(--on-surface-variant)]">
+          Share of stored games where deeper tactical themes appear at least once.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {advancedMotifEntries.map(([key, value]) => (
+            <Link
+              key={key}
+              href={`/behavior/motifs/${key}`}
+              className="group rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-3 transition hover:border-[var(--primary)] hover:bg-[var(--surface-container)]"
+            >
+              <p className="text-sm font-semibold text-[var(--on-surface)]">
+                {ADVANCED_MOTIF_LABELS[key]}
               </p>
-            </div>
+              <div className="mt-1 flex items-center justify-between gap-3 text-xs text-[var(--on-surface-variant)]">
+                <span>{formatRateLabel(value)} of games</span>
+                <span className="font-semibold text-[var(--secondary)] transition group-hover:text-[var(--primary)]">
+                  View games →
+                </span>
+              </div>
+            </Link>
           ))}
         </div>
       </SectionCard>
@@ -150,14 +270,14 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
         />
       </SectionCard>
 
-      <SectionCard title="Decision profile" accentClass="text-[var(--primary)]">
+      {/* <SectionCard title="Decision profile" accentClass="text-[var(--primary)]">
         <MetricRow
           label="Aggressiveness score"
           value={`${d.aggressiveness_score} / 100`}
         />
         <MetricRow label="Risk-taking style" value={formatRisk(d.risk_taking_style)} />
         <MetricRow label="Common loss phase" value={formatPhase(d.common_loss_phase)} />
-      </SectionCard>
+      </SectionCard> */}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard title="Top behavioral issues" accentClass="text-[var(--blunder-red)]">

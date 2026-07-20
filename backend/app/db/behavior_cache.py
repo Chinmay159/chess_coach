@@ -7,13 +7,15 @@ from app.db.database import connect, row_to_dict
 from app.db.repository import StoredGame
 from app.models.behavior_schemas import BehaviorModel
 
+BEHAVIOR_CACHE_VERSION = "motif-games-v9-interference"
+
 
 def games_fingerprint(games: list[StoredGame]) -> str:
     if not games:
-        return "0"
+        return f"{BEHAVIOR_CACHE_VERSION}:0"
     ids = ",".join(str(game.id) for game in sorted(games, key=lambda g: g.id))
     latest = max(games, key=lambda g: g.created_at).created_at
-    return f"{len(games)}:{ids}:{latest}"
+    return f"{BEHAVIOR_CACHE_VERSION}:{len(games)}:{ids}:{latest}"
 
 
 def get_cached_behavior(user_id: str, fingerprint: str) -> BehaviorModel | None:
@@ -32,29 +34,25 @@ def get_cached_behavior(user_id: str, fingerprint: str) -> BehaviorModel | None:
     if data["games_fingerprint"] != fingerprint:
         return None
     payload = json.loads(data["result_json"])
+    decision = payload.setdefault("decision_profile", {})
+    decision.setdefault("forcing_move_rate", 0.0)
     tactical = payload.setdefault("tactical_patterns", {})
     tactical.setdefault("missed_mate_opportunities", 0.0)
     motif_rates = payload.setdefault("tactical_motif_rates", {})
+    motif_rates.setdefault("checkmate", 0.0)
     motif_rates.setdefault("fork", 0.0)
     motif_rates.setdefault("pin", 0.0)
     motif_rates.setdefault("skewer", 0.0)
-    motif_rates.setdefault("double_attack", 0.0)
-    motif_rates.setdefault("discovered_attack", 0.0)
-    motif_rates.setdefault("discovered_check", 0.0)
-    motif_rates.setdefault("double_check", 0.0)
-    motif_rates.setdefault("deflection", 0.0)
-    motif_rates.setdefault("decoy_attraction", 0.0)
-    motif_rates.setdefault("removal_of_defender", 0.0)
-    motif_rates.setdefault("overloading", 0.0)
-    motif_rates.setdefault("interference", 0.0)
-    motif_rates.setdefault("clearance", 0.0)
-    motif_rates.setdefault("zwischenzug", 0.0)
-    motif_rates.setdefault("trapped_piece", 0.0)
     motif_rates.setdefault("hanging_piece", 0.0)
     motif_rates.setdefault("back_rank_tactic", 0.0)
-    motif_rates.setdefault("mating_net", 0.0)
     motif_rates.setdefault("promotion_tactic", 0.0)
-    motif_rates.setdefault("sacrifice", 0.0)
+    motif_rates.setdefault("discovered_attack", 0.0)
+    advanced_motif_rates = payload.setdefault("advanced_tactical_motif_rates", {})
+    advanced_motif_rates.setdefault("removal_of_defender", 0.0)
+    advanced_motif_rates.setdefault("interference", 0.0)
+    advanced_motif_rates.setdefault("sacrifice", 0.0)
+    advanced_motif_rates.setdefault("double_check", 0.0)
+    advanced_motif_rates.setdefault("trapped_piece", 0.0)
     return BehaviorModel.model_validate(payload)
 
 

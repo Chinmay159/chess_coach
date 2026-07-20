@@ -8,7 +8,7 @@ import AnalysisResults from "@/components/AnalysisResults";
 import ErrorState from "@/components/ErrorState";
 import LoadingState from "@/components/LoadingState";
 import { useAuth } from "@/components/AuthProvider";
-import { getStoredGame } from "@/lib/api";
+import { getStoredGame, importStoredGameToLichess } from "@/lib/api";
 import type { AnalysisResponse, PlayerColor } from "@/types/analysis";
 
 type ViewState = "loading" | "success" | "error";
@@ -23,6 +23,8 @@ export default function StoredGamePage() {
   const [playerColor, setPlayerColor] = useState<PlayerColor | null>(null);
   const [gameLabel, setGameLabel] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [lichessError, setLichessError] = useState("");
+  const [openingOnLichess, setOpeningOnLichess] = useState(false);
 
   const resultTone = (() => {
     if (!result || !playerColor) {
@@ -90,6 +92,31 @@ export default function StoredGamePage() {
     loadGame();
   }, [loadGame]);
 
+  async function handleOpenOnLichess() {
+    if (!user?.id) {
+      setLichessError("Sign in to open saved games.");
+      return;
+    }
+
+    if (!gameId || typeof gameId !== "string") {
+      setLichessError("Invalid game ID.");
+      return;
+    }
+
+    setOpeningOnLichess(true);
+    setLichessError("");
+    try {
+      const url = await importStoredGameToLichess(gameId);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      setLichessError(
+        error instanceof Error ? error.message : "Could not open this game on Lichess.",
+      );
+    } finally {
+      setOpeningOnLichess(false);
+    }
+  }
+
   return (
     <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:px-6">
       <nav className="mb-8 flex items-center justify-between text-sm">
@@ -114,12 +141,34 @@ export default function StoredGamePage() {
         <p className="mt-2 text-sm text-[var(--on-surface-variant)]">
           Analysis from your archive — same view as a fresh import.
         </p>
-        {resultTone && view === "success" && (
-          <span
-            className={`mt-4 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${resultTone.className}`}
-          >
-            {resultTone.label}
-          </span>
+        {view === "success" && (
+          <div className="mt-4 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            {resultTone && (
+              <span
+                className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${resultTone.className}`}
+              >
+                {resultTone.label}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleOpenOnLichess}
+              disabled={openingOnLichess}
+              className="flex min-w-[132px] items-center justify-center rounded-md border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 py-1.5 text-xs font-semibold text-[var(--secondary)] transition hover:border-[var(--primary)] hover:text-[var(--primary)] disabled:opacity-40"
+            >
+              {openingOnLichess ? (
+                <span
+                  aria-label="Opening on Lichess"
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--outline-variant)] border-t-[var(--primary)]"
+                />
+              ) : (
+                "View on Lichess"
+              )}
+            </button>
+          </div>
+        )}
+        {lichessError && (
+          <p className="mt-3 text-sm text-[var(--blunder-red)]">{lichessError}</p>
         )}
       </header>
 

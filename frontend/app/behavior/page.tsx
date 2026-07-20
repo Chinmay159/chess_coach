@@ -38,7 +38,7 @@ export default function BehaviorPage() {
     }
 
     let cancelled = false;
-    const cacheKey = `chess-coach:behavior:${userId}`;
+    const cacheKey = `chess-coach:v6:behavior:${userId}`;
     const cached = readCachedView<BehaviorModel>(cacheKey);
     if (cached) {
       setModel(cached.data);

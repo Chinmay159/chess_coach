@@ -5,6 +5,7 @@ import type {
   StoredGamesAllResponse,
   StoredGamesListResponse,
   StoredGamesMetaResponse,
+  StoredGamesMotifResponse,
 } from "@/types/games";
 import type { PlayerProfile } from "@/types/profile";
 import { supabase } from "@/lib/supabase";
@@ -145,6 +146,25 @@ export async function listAllGames(): Promise<StoredGamesAllResponse> {
   }
 
   return (await response.json()) as StoredGamesAllResponse;
+}
+
+export async function listGamesByMotif(motif: string): Promise<StoredGamesMotifResponse> {
+  const response = await fetch(`${API_BASE}/games/motifs/${encodeURIComponent(motif)}`, {
+    headers: await authHeaders(),
+  });
+
+  if (!response.ok) {
+    let message = `Failed to load motif games (${response.status})`;
+    try {
+      const body = (await response.json()) as ApiErrorBody;
+      message = formatApiError(body, response.status);
+    } catch {
+      // keep generic message
+    }
+    throw new Error(message);
+  }
+
+  return (await response.json()) as StoredGamesMotifResponse;
 }
 
 export async function getGamesMeta(): Promise<StoredGamesMetaResponse> {

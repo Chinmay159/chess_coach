@@ -49,6 +49,9 @@ function highlightMoveLabel(highlight: MoveHighlight): string {
 }
 
 function tacticLabel(tag: string): string {
+  if (tag === "checkmate") {
+    return "Checkmate";
+  }
   if (tag === "pin") {
     return "Pin";
   }
@@ -67,10 +70,130 @@ function tacticLabel(tag: string): string {
   if (tag === "back_rank_tactic") {
     return "Back-Rank Mate";
   }
+  if (tag === "removal_of_defender") {
+    return "Removing the Defender";
+  }
+  if (tag === "discovered_attack") {
+    return "Discovered Attack";
+  }
+  if (tag === "double_check") {
+    return "Double Check";
+  }
+  if (tag === "trapped_piece") {
+    return "Trapped Piece";
+  }
+  if (tag === "interference") {
+    return "Interference";
+  }
   return tag
     .split("_")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
+}
+
+const TACTIC_NOTE_KEYWORDS: Record<string, string[]> = {
+  back_rank_tactic: ["back-rank", "back rank"],
+  checkmate: ["checkmate", "mate"],
+  discovered_attack: ["discovered attack"],
+  double_check: ["double check"],
+  fork: ["fork"],
+  hanging_piece: ["hanging piece"],
+  hung_piece: ["hanging", "protection"],
+  missed_fork: ["fork"],
+  missed_skewer: ["skewer"],
+  pin: ["pin", "pinned"],
+  promotion_tactic: ["promotion", "promote", "promoted"],
+  removal_of_defender: ["defender"],
+  sacrifice: ["sacrifice"],
+  skewer: ["skewer"],
+  trapped_piece: ["trapped piece", "trapped"],
+  interference: ["interference", "blocked", "line of defense"],
+};
+
+function fallbackTacticNote(tag: string): string | null {
+  if (tag === "checkmate") {
+    return "Checkmate was the key tactic in this position. Look for forcing mate threats before choosing a quieter move.";
+  }
+  if (tag === "pin") {
+    return "A pin was involved: one piece could not move safely because it would expose a more valuable piece behind it.";
+  }
+  if (tag === "fork") {
+    return "You missed a fork: one move could have attacked two important enemy targets at the same time.";
+  }
+  if (tag === "missed_fork") {
+    return "Your move allowed a fork: the opponent can attack two important targets at once.";
+  }
+  if (tag === "skewer") {
+    return "You missed a skewer: a forcing attack could have driven a valuable piece away and won the piece behind it.";
+  }
+  if (tag === "missed_skewer") {
+    return "Your move allowed a skewer: the opponent can attack a valuable piece and win material behind it.";
+  }
+  if (tag === "hanging_piece") {
+    return "You missed a hanging piece: an opponent's piece had more attackers than defenders and could be won.";
+  }
+  if (tag === "hung_piece") {
+    return "You left a piece hanging: after your move it had more attackers than defenders.";
+  }
+  if (tag === "back_rank_tactic") {
+    return "Back-rank mate was involved: the king's escape squares were limited, making the back rank tactically vulnerable.";
+  }
+  if (tag === "promotion_tactic") {
+    return "A promotion tactic was available or allowed. Passed pawns near promotion need to be checked before every move.";
+  }
+  if (tag === "sacrifice") {
+    return "A sacrifice was involved: material could be given up for a tactical payoff rather than an immediate trade.";
+  }
+  if (tag === "removal_of_defender") {
+    return "Removal of the defender was involved: a defending piece could be captured or forced away, leaving another target vulnerable.";
+  }
+  if (tag === "discovered_attack") {
+    return "A discovered attack was involved: look for the piece that could move with tempo while opening a rook, bishop, or queen behind it. That uncovered line is usually the real threat.";
+  }
+  if (tag === "double_check") {
+    return "A double check was involved: one piece could move with check while also opening a second line of check from a rook, bishop, or queen. The king has to respond, so this is highly forcing.";
+  }
+  if (tag === "trapped_piece") {
+    return "A trapped piece tactic was involved: an attacked piece had no safe escape squares, so it could be won after being chased or attacked.";
+  }
+  if (tag === "interference") {
+    return "An interference tactic was involved: a piece could block a defender's line of sight, cutting off protection from a valuable piece or square.";
+  }
+  return null;
+}
+
+function noteMatchesTag(note: string, tag: string): boolean {
+  const keywords = TACTIC_NOTE_KEYWORDS[tag] ?? [tacticLabel(tag).toLowerCase()];
+  const normalizedNote = note.toLowerCase();
+  return keywords.some((keyword) => normalizedNote.includes(keyword));
+}
+
+function issueNotes(issue: MoveIssue, tacticalTags: string[]): string[] {
+  const tags = Array.from(new Set(tacticalTags));
+  const notes = issue.notes?.length ? [...issue.notes] : issue.note ? [issue.note] : [];
+  const coveredTags = new Set<string>();
+
+  notes.forEach((note) => {
+    tags.forEach((tag) => {
+      if (noteMatchesTag(note, tag)) {
+        coveredTags.add(tag);
+      }
+    });
+  });
+
+  tags.forEach((tag) => {
+    if (coveredTags.has(tag)) {
+      return;
+    }
+
+    const fallback = fallbackTacticNote(tag);
+    if (fallback && !notes.includes(fallback)) {
+      notes.push(fallback);
+      coveredTags.add(tag);
+    }
+  });
+
+  return notes;
 }
 
 function HighlightCard({
@@ -130,6 +253,7 @@ function HighlightCard({
 function IssueCard({ issue, playerColor }: { issue: MoveIssue; playerColor: PlayerColor }) {
   const style = CATEGORY_STYLES[issue.category];
   const tacticalTags = issue.tactical_tags ?? [];
+  const notes = issueNotes(issue, tacticalTags);
 
   return (
     <article
@@ -179,10 +303,17 @@ function IssueCard({ issue, playerColor }: { issue: MoveIssue; playerColor: Play
         </div>
       </dl>
 
-      {issue.note && (
-        <p className="mt-4 rounded-xl border border-[var(--blunder-red)] bg-[var(--surface-container)] px-4 py-3 text-sm font-medium text-[var(--on-surface)]">
-          {issue.note}
-        </p>
+      {notes.length > 0 && (
+        <div className="mt-4 space-y-2">
+          {notes.map((note) => (
+            <p
+              key={note}
+              className="rounded-xl border border-[var(--blunder-red)] bg-[var(--surface-container)] px-4 py-3 text-sm font-medium text-[var(--on-surface)]"
+            >
+              {note}
+            </p>
+          ))}
+        </div>
       )}
     </article>
   );
