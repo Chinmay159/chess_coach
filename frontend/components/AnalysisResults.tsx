@@ -85,6 +85,9 @@ function tacticLabel(tag: string): string {
   if (tag === "interference") {
     return "Interference";
   }
+  if (tag === "overload") {
+    return "Overload";
+  }
   return tag
     .split("_")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
@@ -108,6 +111,7 @@ const TACTIC_NOTE_KEYWORDS: Record<string, string[]> = {
   skewer: ["skewer"],
   trapped_piece: ["trapped piece", "trapped"],
   interference: ["interference", "blocked", "line of defense"],
+  overload: ["overload", "defend both", "protected"],
 };
 
 function fallbackTacticNote(tag: string): string | null {
@@ -158,6 +162,9 @@ function fallbackTacticNote(tag: string): string | null {
   }
   if (tag === "interference") {
     return "An interference tactic was involved: a piece could block a defender's line of sight, cutting off protection from a valuable piece or square.";
+  }
+  if (tag === "overload") {
+    return "An overload tactic was involved: one defender had too many important jobs, so a forcing move made it lose one of them.";
   }
   return null;
 }

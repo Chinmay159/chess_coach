@@ -36,6 +36,7 @@ class TacticalMotifRates(BaseModel):
 class AdvancedTacticalMotifRates(BaseModel):
     removal_of_defender: float = 0.0
     interference: float = 0.0
+    overload: float = 0.0
     sacrifice: float = 0.0
     double_check: float = 0.0
     trapped_piece: float = 0.0

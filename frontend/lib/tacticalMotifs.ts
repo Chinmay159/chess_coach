@@ -23,6 +23,7 @@ export const ADVANCED_MOTIF_LABELS: Record<
 > = {
   removal_of_defender: "Removing the Defender",
   interference: "Interference",
+  overload: "Overload",
   sacrifice: "Sacrifice",
   double_check: "Double Check",
   trapped_piece: "Trapped Piece",

@@ -7,7 +7,7 @@ from app.db.database import connect, row_to_dict
 from app.db.repository import StoredGame
 from app.models.behavior_schemas import BehaviorModel
 
-BEHAVIOR_CACHE_VERSION = "motif-games-v9-interference"
+BEHAVIOR_CACHE_VERSION = "motif-games-v10-overload"
 
 
 def games_fingerprint(games: list[StoredGame]) -> str:
@@ -50,6 +50,7 @@ def get_cached_behavior(user_id: str, fingerprint: str) -> BehaviorModel | None:
     advanced_motif_rates = payload.setdefault("advanced_tactical_motif_rates", {})
     advanced_motif_rates.setdefault("removal_of_defender", 0.0)
     advanced_motif_rates.setdefault("interference", 0.0)
+    advanced_motif_rates.setdefault("overload", 0.0)
     advanced_motif_rates.setdefault("sacrifice", 0.0)
     advanced_motif_rates.setdefault("double_check", 0.0)
     advanced_motif_rates.setdefault("trapped_piece", 0.0)

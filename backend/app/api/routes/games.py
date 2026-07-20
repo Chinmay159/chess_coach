@@ -44,6 +44,7 @@ MOTIF_TAG_ALIASES = {
     "sacrifice": {"sacrifice"},
     "removal_of_defender": {"removal_of_defender"},
     "interference": {"interference"},
+    "overload": {"overload"},
     "discovered_attack": {"discovered_attack"},
     "double_check": {"double_check"},
     "trapped_piece": {"trapped_piece"},

@@ -24,6 +24,7 @@ export interface TacticalMotifRates {
 export interface AdvancedTacticalMotifRates {
   removal_of_defender: number;
   interference: number;
+  overload: number;
   sacrifice: number;
   double_check: number;
   trapped_piece: number;

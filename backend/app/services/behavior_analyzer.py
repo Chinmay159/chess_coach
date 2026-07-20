@@ -44,6 +44,7 @@ def _advanced_motif_rates(agg) -> AdvancedTacticalMotifRates:
     return AdvancedTacticalMotifRates(
         removal_of_defender=_rate(counts.get("removal_of_defender", 0), games),
         interference=_rate(counts.get("interference", 0), games),
+        overload=_rate(counts.get("overload", 0), games),
         sacrifice=_rate(counts.get("sacrifice", 0), games),
         double_check=_rate(counts.get("double_check", 0), games),
         trapped_piece=_rate(counts.get("trapped_piece", 0), games),
@@ -199,6 +200,7 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
             advanced_tactical_motif_rates=AdvancedTacticalMotifRates(
                 removal_of_defender=0.0,
                 interference=0.0,
+                overload=0.0,
                 sacrifice=0.0,
                 double_check=0.0,
                 trapped_piece=0.0,

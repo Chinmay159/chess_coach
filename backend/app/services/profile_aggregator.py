@@ -23,6 +23,7 @@ TACTIC_LABELS = {
     "sacrifice": "Sacrifice",
     "removal_of_defender": "Removal of the Defender",
     "interference": "Interference",
+    "overload": "Overload",
     "discovered_attack": "Discovered Attack",
     "double_check": "Double Check",
     "trapped_piece": "Trapped Piece",
@@ -175,6 +176,10 @@ def _tactic_weakness_message(
             "blunder": "Interference tactics are cutting off your defenders. When a line piece defends something important, watch for enemy moves that can block that line.",
             "miss": "Interference chances are being missed. Look for moves that place a piece between an enemy defender and the valuable piece or square it protects.",
         },
+        "overload": {
+            "blunder": "Overloaded defenders are breaking down in your positions. When one piece guards multiple valuables, check whether a forcing move can make one duty fail.",
+            "miss": "Overload chances are being missed. Look for defenders that are protecting two important targets and calculate forcing captures against one of them.",
+        },
         "discovered_attack": {
             "blunder": "Discovered attacks are catching you. Before your opponent moves a front piece, look at the bishop, rook, or queen line behind it.",
             "miss": "Discovered attacks are being missed. When one of your pieces sits in front of a bishop, rook, or queen, check whether moving it opens an attack.",
@@ -207,6 +212,7 @@ def _tactic_strength_message(tag: str) -> str:
         "sacrifice": "You are not being punished by sacrifice patterns often. Keep checking the opponent's forcing follow-up before grabbing material.",
         "removal_of_defender": "You are handling defender-removal patterns well. Keep noticing which pieces are guarding valuable targets before captures happen.",
         "interference": "You are handling interference patterns well. Keep tracking line defenders and the squares where their protection can be blocked.",
+        "overload": "You are handling overload patterns well. Keep spotting defenders with too many important jobs before committing to captures.",
         "discovered_attack": "You are handling discovered attacks well. Keep noticing the slider behind the front piece before lines open.",
         "double_check": "You are handling double-check patterns well. Keep tracking discovered-check setups around your king.",
         "trapped_piece": "You are handling trapped-piece patterns well. Keep giving your pieces escape squares and noticing when enemy pieces have run out of safe moves.",

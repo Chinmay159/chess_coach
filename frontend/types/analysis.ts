@@ -6,6 +6,47 @@ export type MistakeCategory = "inaccuracy" | "mistake" | "blunder";
 
 export type MoveHighlightCategory = "spectacular";
 
+export interface TacticalConsequence {
+  material_swing_cp?: number | null;
+  evaluation_swing_cp?: number | null;
+  forced_mate: boolean;
+  wins_piece: boolean;
+  creates_major_threat: boolean;
+}
+
+export interface TacticalEvidence {
+  best_move?: string | null;
+  engine_line: string[];
+  validation_line: string[];
+  deterministic_reasons: string[];
+}
+
+export interface TacticalRelevance {
+  confidence: number;
+  importance: number;
+  coaching_relevance: number;
+  is_primary_idea: boolean;
+}
+
+export interface TacticalEvent {
+  motif: string;
+  player_interaction: string;
+  legacy_tag?: string | null;
+  move: string;
+  move_number: number;
+  ply: number;
+  color: "white" | "black";
+  position_before: string;
+  position_after: string;
+  involved_squares: string[];
+  involved_pieces: string[];
+  consequence: TacticalConsequence;
+  evidence: TacticalEvidence;
+  relevance: TacticalRelevance;
+  note?: string | null;
+  supporting_motifs: string[];
+}
+
 export interface MoveIssue {
   move_number: number;
   ply: number;
@@ -21,6 +62,7 @@ export interface MoveIssue {
   missed_mate?: boolean;
   note?: string | null;
   notes?: string[];
+  tactical_events?: TacticalEvent[];
 }
 
 export interface MoveHighlight {
