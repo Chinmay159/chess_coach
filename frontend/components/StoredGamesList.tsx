@@ -341,7 +341,7 @@ export default function StoredGamesList({
             return (
               <li key={game.id}>
                 <Link
-                  href={`/games/${game.public_id}`}
+                  href={`/games/detail?id=${encodeURIComponent(game.public_id)}`}
                   className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 transition ${tone.row} ${
                     disabled || isDeleting ? "pointer-events-none opacity-50" : ""
                   }`}

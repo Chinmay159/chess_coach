@@ -10,6 +10,13 @@ export interface DailyMetrics {
   total_games: number;
 }
 
+export interface WinningPositionConversionMetric {
+  eligible_games: number;
+  converted_games: number;
+  failed_games: number;
+  rate?: number | null;
+}
+
 export interface PlayerInsightEvidence {
   count: number;
   games_affected: number;
@@ -41,6 +48,7 @@ export interface PlayerInsight {
 export interface PlayerProfile {
   total_games: number;
   spectacular_moves?: number;
+  winning_position_conversion?: WinningPositionConversionMetric;
   win_rate: number;
   most_common_mistake?: string | null;
   avg_centipawn_loss: number;

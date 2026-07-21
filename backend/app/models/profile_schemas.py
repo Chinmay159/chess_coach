@@ -24,9 +24,19 @@ class DailyMetrics(BaseModel):
     total_games: int
 
 
+class WinningPositionConversionMetric(BaseModel):
+    eligible_games: int = 0
+    converted_games: int = 0
+    failed_games: int = 0
+    rate: Optional[float] = None
+
+
 class PlayerProfile(BaseModel):
     total_games: int
     spectacular_moves: int = 0
+    winning_position_conversion: WinningPositionConversionMetric = Field(
+        default_factory=WinningPositionConversionMetric
+    )
     win_rate: float = 0.0
     most_common_mistake: Optional[str] = None
     avg_centipawn_loss: float

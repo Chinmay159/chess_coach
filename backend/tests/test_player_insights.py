@@ -86,6 +86,13 @@ def _conversion_game(game_id: int, date: str) -> StoredGame:
     return game
 
 
+def _failed_conversion_game(game_id: int, date: str) -> StoredGame:
+    game = _game(game_id, [], date)
+    game.summary.result = "0-1"
+    game.issues = [_winning_position_issue()]
+    return game
+
+
 def test_strength_requires_positive_found_evidence():
     games = [_game(index, [], f"2026-07-{index:02d}") for index in range(1, 7)]
 
@@ -160,6 +167,41 @@ def test_strong_conversion_evidence_promotes_to_established_strength():
     assert conversion.kind == "strength"
     assert conversion.maturity == "established"
     assert conversion.evidence_details.count == 8
+
+
+def test_profile_reports_winning_position_conversion_metric():
+    games = [
+        _conversion_game(1, "2026-07-01"),
+        _conversion_game(2, "2026-07-02"),
+        _failed_conversion_game(3, "2026-07-03"),
+        _game(4, [], "2026-07-04"),
+    ]
+
+    profile = build_player_profile(games)
+
+    assert profile.winning_position_conversion.eligible_games == 3
+    assert profile.winning_position_conversion.converted_games == 2
+    assert profile.winning_position_conversion.failed_games == 1
+    assert profile.winning_position_conversion.rate == 0.6667
+
+
+def test_profile_conversion_metric_has_no_rate_without_eligible_positions():
+    profile = build_player_profile([_game(1, [], "2026-07-01")])
+
+    assert profile.winning_position_conversion.eligible_games == 0
+    assert profile.winning_position_conversion.rate is None
+
+
+def test_single_failed_conversion_with_strong_rate_is_not_negative_insight():
+    games = [
+        *[_conversion_game(index, f"2026-07-{index:02d}") for index in range(1, 11)],
+        _failed_conversion_game(11, "2026-07-11"),
+    ]
+
+    _strengths, weaknesses, emerging = build_player_insights(games)
+
+    assert not any(insight.key == "conversion_failures" for insight in weaknesses)
+    assert not any(insight.key == "conversion_failures" for insight in emerging)
 
 
 def test_profile_uses_structured_insights_without_legacy_generic_fallbacks():

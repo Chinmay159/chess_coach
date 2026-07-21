@@ -7,6 +7,7 @@ from app.db.repository import StoredGame
 from app.models.insight_schemas import PlayerInsight, PlayerInsightEvidence
 from app.models.profile_schemas import GamePhase
 from app.models.schemas import MistakeCategory, TacticalEvent
+from app.services.conversion import calculate_winning_position_conversion
 
 MIN_ESTABLISHED_WEAKNESS_COUNT = 4
 MIN_ESTABLISHED_STRENGTH_COUNT = 5
@@ -515,21 +516,19 @@ def build_player_insights(games: list[StoredGame]) -> tuple[list[PlayerInsight],
                 candidate.kind = "emerging"
                 emerging_candidates.append(candidate)
 
-    games_with_peak = 0
-    conversion_failures = 0
-    for game in ordered_games:
-        had_winning = any(issue.eval_after_played_cp >= 200 for issue in game.issues)
-        if not had_winning:
-            continue
-        games_with_peak += 1
-        player_lost = (
-            (game.player_color == "white" and game.summary.result == "0-1")
-            or (game.player_color == "black" and game.summary.result == "1-0")
-        )
-        if player_lost:
-            conversion_failures += 1
+    conversion = calculate_winning_position_conversion(ordered_games)
+    games_with_peak = conversion.eligible_games
+    conversion_failures = conversion.failed_games
+    conversion_rate = conversion.rate
     if games_with_peak >= 2:
-        if conversion_failures:
+        if (
+            conversion_failures >= MIN_EMERGING_NEGATIVE_COUNT
+            or (
+                conversion_failures >= MIN_EMERGING_COUNT
+                and conversion_rate is not None
+                and conversion_rate < 0.75
+            )
+        ):
             candidate = InsightCandidate(
                     kind="weakness",
                     category="conversion",
@@ -541,8 +540,8 @@ def build_player_insights(games: list[StoredGame]) -> tuple[list[PlayerInsight],
                     total_player_moves=total_player_moves,
                     severity_cp=300 * conversion_failures,
                     pattern="Winning positions are not always being converted.",
-                    evidence=f"You reached clearly winning positions in {games_with_peak} games and lost {conversion_failures} of them.",
-                    interpretation="The recurring cause is likely conversion technique or risk control after gaining an advantage.",
+                    evidence=f"You reached clearly winning positions in {games_with_peak} games and did not win {conversion_failures} of them.",
+                    interpretation="This may point to conversion technique or risk control after gaining an advantage.",
                     recommendation="When clearly ahead, prioritize king safety, trades that reduce counterplay, and stopping passed pawns.",
                 )
             if _is_established(candidate):
@@ -551,7 +550,7 @@ def build_player_insights(games: list[StoredGame]) -> tuple[list[PlayerInsight],
                 candidate.maturity = "emerging"
                 candidate.kind = "emerging"
                 emerging_candidates.append(candidate)
-        elif games_with_peak >= 3:
+        elif games_with_peak >= 3 and conversion_rate is not None and conversion_rate >= 0.8:
             candidate = InsightCandidate(
                     kind="strength",
                     category="conversion",
@@ -564,7 +563,7 @@ def build_player_insights(games: list[StoredGame]) -> tuple[list[PlayerInsight],
                     severity_cp=200 * games_with_peak,
                     opportunity_count=games_with_peak,
                     pattern="You are converting clear advantages.",
-                    evidence=f"You reached clearly winning positions in {games_with_peak} games without losing them.",
+                    evidence=f"You won {conversion.converted_games} of {games_with_peak} games where you reached clearly winning positions.",
                     interpretation="This is positive evidence that your advantage-conversion habits are holding up.",
                     recommendation="Keep reducing counterplay once ahead instead of looking for unnecessary complications.",
                 )

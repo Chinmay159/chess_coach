@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import AnalysisResults from "@/components/AnalysisResults";
@@ -14,8 +14,8 @@ import type { AnalysisResponse, PlayerColor } from "@/types/analysis";
 type ViewState = "loading" | "success" | "error";
 
 export default function StoredGamePage() {
-  const params = useParams();
-  const gameId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const searchParams = useSearchParams();
+  const gameId = searchParams.get("id");
   const { user } = useAuth();
 
   const [view, setView] = useState<ViewState>("loading");
@@ -60,7 +60,7 @@ export default function StoredGamePage() {
       return;
     }
 
-    if (!gameId || typeof gameId !== "string") {
+    if (!gameId) {
       setErrorMessage("Invalid game ID.");
       setView("error");
       return;

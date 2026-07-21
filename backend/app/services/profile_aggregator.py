@@ -4,6 +4,7 @@ from typing import Optional
 from app.db.repository import StoredGame
 from app.models.profile_schemas import GamePhase, PlayerProfile, DailyMetrics
 from app.models.schemas import MistakeCategory
+from app.services.conversion import calculate_winning_position_conversion
 from app.services.player_insights import build_player_insights
 
 # Phase boundaries by full-move number (simple MVP heuristic).
@@ -207,10 +208,17 @@ def build_player_profile(games: list[StoredGame]) -> PlayerProfile:
     )
     error_trend = _calculate_error_trend(games)
     strength_insights, weakness_insights, emerging_insights = build_player_insights(games)
+    conversion = calculate_winning_position_conversion(games)
 
     return PlayerProfile(
         total_games=len(games),
         spectacular_moves=spectacular_moves,
+        winning_position_conversion={
+            "eligible_games": conversion.eligible_games,
+            "converted_games": conversion.converted_games,
+            "failed_games": conversion.failed_games,
+            "rate": round(conversion.rate, 4) if conversion.rate is not None else None,
+        },
         win_rate=round(wins / len(games), 4),
         most_common_mistake=_most_common_mistake(tactic_counts, category_counts),
         avg_centipawn_loss=round(avg_centipawn_loss, 1),

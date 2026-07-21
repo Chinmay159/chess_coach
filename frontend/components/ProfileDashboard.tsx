@@ -116,6 +116,22 @@ function formatRate(rate: number): string {
   return `${(rate * 100).toFixed(1)}%`;
 }
 
+function conversionValue(profile: PlayerProfile): string {
+  const conversion = profile.winning_position_conversion;
+  if (!conversion || conversion.eligible_games === 0 || conversion.rate == null) {
+    return "Not enough information";
+  }
+  return formatRate(conversion.rate);
+}
+
+function conversionHint(profile: PlayerProfile): string {
+  const conversion = profile.winning_position_conversion;
+  if (!conversion || conversion.eligible_games === 0 || conversion.rate == null) {
+    return "No analyzed games yet where you reached a clearly winning position";
+  }
+  return `Won ${conversion.converted_games} of ${conversion.eligible_games} games where you reached a clearly winning position`;
+}
+
 function MetricTile({
   label,
   value,
@@ -201,9 +217,9 @@ export default function ProfileDashboard({ profile }: ProfileDashboardProps) {
             hint="Most frequent mistake theme across your analyzed games"
           />
           <StatCard
-            label="Spectacular moves"
-            value={String(profile.spectacular_moves ?? 0)}
-            hint="Brilliant-style sacrifices found in your games"
+            label="Winning position conversion"
+            value={conversionValue(profile)}
+            hint={conversionHint(profile)}
           />
           <StatCard
             label="Most losses in"
