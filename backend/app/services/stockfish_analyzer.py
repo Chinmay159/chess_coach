@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import time
 
 import chess
 import chess.engine
@@ -16,6 +17,7 @@ from app.models.schemas import (
     TacticalEvent,
 )
 from app.services.pgn_parser import parse_pgn_game
+from app.services.perf import perf_event, perf_span, perf_stat_summary, record_perf_stat
 from app.services.tactical_detection import (
     TacticalCandidate,
     TacticalContext,
@@ -23,6 +25,18 @@ from app.services.tactical_detection import (
     TacticalDetector,
     detect_tactical_events,
 )
+
+
+def _engine_analyse(
+    engine: chess.engine.SimpleEngine,
+    board: chess.Board,
+    depth: int,
+) -> chess.engine.InfoDict:
+    started_at = time.perf_counter()
+    try:
+        return engine.analyse(board, chess.engine.Limit(depth=depth))
+    finally:
+        record_perf_stat("stockfish.analyse_ms", (time.perf_counter() - started_at) * 1000)
 
 # Centipawn-loss thresholds (common chess-site conventions).
 INACCURACY_CP = 50
@@ -2520,7 +2534,7 @@ def _snapshot_after_move(
     depth: int,
     player_color: str,
 ) -> EvalSnapshot:
-    info = engine.analyse(board, chess.engine.Limit(depth=depth))
+    info = _engine_analyse(engine, board, depth)
     player = _chess_color(player_color)
     return _snapshot_from_score(_score_for_player(info["score"], player))
 
@@ -2531,7 +2545,7 @@ def _snapshot_and_best_move(
     depth: int,
     player_color: str,
 ) -> tuple[EvalSnapshot, chess.Move | None, tuple[chess.Move, ...]]:
-    info = engine.analyse(board, chess.engine.Limit(depth=depth))
+    info = _engine_analyse(engine, board, depth)
     player = _chess_color(player_color)
     pv = info.get("pv") or []
     best_move = pv[0] if pv else None
@@ -2738,7 +2752,8 @@ def _final_board(game: chess.pgn.Game) -> chess.Board:
 
 
 def infer_unfinished_game_result(pgn_text: str, player_color: str) -> str:
-    game, summary = parse_pgn_game(pgn_text)
+    with perf_span("analysis.parse_pgn", source="infer_unfinished_result"):
+        game, summary = parse_pgn_game(pgn_text)
     if not _should_infer_result(summary):
         return summary.result
 
@@ -2748,8 +2763,10 @@ def infer_unfinished_game_result(pgn_text: str, player_color: str) -> str:
         return known_result
 
     depth = settings.stockfish_depth
-    with chess.engine.SimpleEngine.popen_uci(settings.resolved_stockfish_path) as engine:
-        final_eval = _snapshot_after_move(board, engine, depth, player_color)
+    with perf_span("analysis.stockfish_engine_session", source="infer_unfinished_result"):
+        with chess.engine.SimpleEngine.popen_uci(settings.resolved_stockfish_path) as engine:
+            final_eval = _snapshot_after_move(board, engine, depth, player_color)
+    perf_stat_summary("analysis.stockfish_calls", "stockfish.analyse_ms")
     return _infer_unfinished_result(player_color, final_eval)
 
 
@@ -2800,155 +2817,182 @@ def analyze_game(
     Walk the mainline, compare each played move to Stockfish's best move,
     and record inaccuracies, mistakes, blunders, and rare positive highlights.
     """
-    game, summary = parse_pgn_game(pgn_text)
+    with perf_span("analysis.parse_pgn", source="analyze_game"):
+        game, summary = parse_pgn_game(pgn_text)
     board = game.board()
     issues: list[MoveIssue] = []
     highlights: list[MoveHighlight] = []
     all_tactical_events: list[TacticalEvent] = []
     depth = settings.stockfish_depth
+    total_ply = 0
+    player_moves = 0
 
-    with chess.engine.SimpleEngine.popen_uci(settings.resolved_stockfish_path) as engine:
-        ply = 0
-        for move in game.mainline_moves():
-            ply += 1
-            color = _color_name(board)
+    with perf_span("analysis.stockfish_engine_session", stockfish_path=settings.resolved_stockfish_path):
+        with chess.engine.SimpleEngine.popen_uci(settings.resolved_stockfish_path) as engine:
+            ply = 0
+            with perf_span("analysis.move_loop", depth=depth):
+                for move in game.mainline_moves():
+                    total_ply += 1
+                    ply += 1
+                    color = _color_name(board)
 
-            if color != player_color:
-                board.push(move)
-                continue
+                    if color != player_color:
+                        board.push(move)
+                        continue
 
-            info = engine.analyse(board, chess.engine.Limit(depth=depth))
-            eval_before = _snapshot_before_move(info, player_color)
-            pv = info.get("pv") or []
-            best_move = pv[0] if pv else move
+                    player_moves += 1
+                    info = _engine_analyse(engine, board, depth)
+                    eval_before = _snapshot_before_move(info, player_color)
+                    pv = info.get("pv") or []
+                    best_move = pv[0] if pv else move
 
-            board_played = board.copy()
-            board_played.push(move)
-            eval_after_played, opponent_reply, opponent_pv = _snapshot_and_best_move(
-                board_played, engine, depth, player_color
-            )
-            if best_move == move:
-                eval_after_best = eval_after_played
-            else:
-                board_best = board.copy()
-                board_best.push(best_move)
-                eval_after_best = _snapshot_after_move(board_best, engine, depth, player_color)
+                    board_played = board.copy()
+                    board_played.push(move)
+                    eval_after_played, opponent_reply, opponent_pv = _snapshot_and_best_move(
+                        board_played, engine, depth, player_color
+                    )
+                    if best_move == move:
+                        eval_after_best = eval_after_played
+                    else:
+                        board_best = board.copy()
+                        board_best.push(best_move)
+                        eval_after_best = _snapshot_after_move(board_best, engine, depth, player_color)
 
-            mate_like_loss = _mate_like_centipawn_loss(eval_after_best, eval_after_played)
-            centipawn_loss = (
-                mate_like_loss
-                if mate_like_loss is not None
-                else _effective_centipawn_loss(eval_after_best, eval_after_played)
-            )
-            category = _classify_loss(centipawn_loss)
-            missed_mate_note = _missed_mate_note(eval_after_best, eval_after_played)
-            allowed_opponent_mate_note = _allowed_opponent_mate_note(
-                eval_after_best,
-                eval_after_played,
-            )
-            player = _chess_color(player_color)
-            missed_back_rank_mate_note = (
-                _missed_back_rank_mate_note(board, best_move, player)
-                if missed_mate_note is not None
-                else None
-            )
-            allowed_back_rank_mate_note = (
-                _allowed_back_rank_mate_note(board_played, opponent_reply, player)
-                if allowed_opponent_mate_note is not None
-                else None
-            )
-            mate_note = (
-                missed_back_rank_mate_note
-                or allowed_back_rank_mate_note
-                or missed_mate_note
-                or allowed_opponent_mate_note
-            )
+                    mate_like_loss = _mate_like_centipawn_loss(eval_after_best, eval_after_played)
+                    centipawn_loss = (
+                        mate_like_loss
+                        if mate_like_loss is not None
+                        else _effective_centipawn_loss(eval_after_best, eval_after_played)
+                    )
+                    category = _classify_loss(centipawn_loss)
+                    missed_mate_note = _missed_mate_note(eval_after_best, eval_after_played)
+                    allowed_opponent_mate_note = _allowed_opponent_mate_note(
+                        eval_after_best,
+                        eval_after_played,
+                    )
+                    player = _chess_color(player_color)
+                    missed_back_rank_mate_note = (
+                        _missed_back_rank_mate_note(board, best_move, player)
+                        if missed_mate_note is not None
+                        else None
+                    )
+                    allowed_back_rank_mate_note = (
+                        _allowed_back_rank_mate_note(board_played, opponent_reply, player)
+                        if allowed_opponent_mate_note is not None
+                        else None
+                    )
+                    mate_note = (
+                        missed_back_rank_mate_note
+                        or allowed_back_rank_mate_note
+                        or missed_mate_note
+                        or allowed_opponent_mate_note
+                    )
 
-            tactical_context = TacticalContext(
-                board_before=board,
-                board_after_played=board_played,
-                played_move=move,
-                best_move=best_move,
-                opponent_reply=opponent_reply,
-                player=player,
-                color_name=color,
-                move_number=_full_move_number(ply),
-                ply=ply,
-                eval_before_cp=eval_before.cp,
-                eval_after_best_cp=eval_after_best.cp,
-                eval_after_played_cp=eval_after_played.cp,
-                centipawn_loss=centipawn_loss,
-                category=category.value if category is not None else "ok",
-                pv=tuple(pv),
-                opponent_pv=opponent_pv,
-            )
-            tactical_result = _detect_tactical_result(tactical_context)
-            all_tactical_events.extend(tactical_result.events)
-
-            if category is not None:
-                tactical_tags = tactical_result.tags
-                tactic_notes = tactical_result.notes
-                tactical_events = tactical_result.events
-                if mate_note is not None:
-                    tactical_tags = ["checkmate", *tactical_tags]
-                    tactic_notes = [mate_note, *tactic_notes]
-                    if missed_back_rank_mate_note or allowed_back_rank_mate_note:
-                        tactical_tags.insert(1, "back_rank_tactic")
-
-                deduped_tactical_tags = list(dict.fromkeys(tactical_tags))
-                deduped_tactic_notes = list(dict.fromkeys(tactic_notes))
-                issues.append(
-                    MoveIssue(
+                    tactical_context = TacticalContext(
+                        board_before=board,
+                        board_after_played=board_played,
+                        played_move=move,
+                        best_move=best_move,
+                        opponent_reply=opponent_reply,
+                        player=player,
+                        color_name=color,
                         move_number=_full_move_number(ply),
                         ply=ply,
-                        color=color,
-                        player_move=board.san(move),
-                        best_move=board.san(best_move),
                         eval_before_cp=eval_before.cp,
                         eval_after_best_cp=eval_after_best.cp,
                         eval_after_played_cp=eval_after_played.cp,
                         centipawn_loss=centipawn_loss,
-                        category=category,
-                        tactical_tags=deduped_tactical_tags,
-                        missed_mate=mate_note is not None,
-                        note=deduped_tactic_notes[0] if deduped_tactic_notes else None,
-                        notes=deduped_tactic_notes,
-                        tactical_events=tactical_events,
+                        category=category.value if category is not None else "ok",
+                        pv=tuple(pv),
+                        opponent_pv=opponent_pv,
                     )
-                )
-            else:
-                spectacular, sacrifice = _is_spectacular_move(
-                    board_before=board,
-                    board_after=board_played,
-                    player_color=player_color,
-                    eval_before=eval_before,
-                    eval_after_played=eval_after_played,
-                    centipawn_loss=centipawn_loss,
-                )
-                if spectacular:
-                    highlights.append(
-                        MoveHighlight(
-                            move_number=_full_move_number(ply),
-                            ply=ply,
-                            color=color,
-                            player_move=board.san(move),
-                            best_move=board.san(best_move),
-                            eval_before_cp=eval_before.cp,
-                            eval_after_played_cp=eval_after_played.cp,
-                            centipawn_loss=centipawn_loss,
-                            sacrifice_cp=sacrifice,
-                            category=MoveHighlightCategory.SPECTACULAR,
+                    tactical_started_at = time.perf_counter()
+                    try:
+                        tactical_result = _detect_tactical_result(tactical_context)
+                    finally:
+                        record_perf_stat(
+                            "tactics.detect_ms",
+                            (time.perf_counter() - tactical_started_at) * 1000,
                         )
-                    )
+                    all_tactical_events.extend(tactical_result.events)
 
-            board.push(move)
+                    if category is not None:
+                        tactical_tags = tactical_result.tags
+                        tactic_notes = tactical_result.notes
+                        tactical_events = tactical_result.events
+                        if mate_note is not None:
+                            tactical_tags = ["checkmate", *tactical_tags]
+                            tactic_notes = [mate_note, *tactic_notes]
+                            if missed_back_rank_mate_note or allowed_back_rank_mate_note:
+                                tactical_tags.insert(1, "back_rank_tactic")
 
-        if _should_infer_result(summary):
-            summary.result = _known_board_result(board)
-            if summary.result is None or summary.result == "*":
-                final_eval = _snapshot_after_move(board, engine, depth, player_color)
-                summary.result = _infer_unfinished_result(player_color, final_eval)
+                        deduped_tactical_tags = list(dict.fromkeys(tactical_tags))
+                        deduped_tactic_notes = list(dict.fromkeys(tactic_notes))
+                        issues.append(
+                            MoveIssue(
+                                move_number=_full_move_number(ply),
+                                ply=ply,
+                                color=color,
+                                player_move=board.san(move),
+                                best_move=board.san(best_move),
+                                eval_before_cp=eval_before.cp,
+                                eval_after_best_cp=eval_after_best.cp,
+                                eval_after_played_cp=eval_after_played.cp,
+                                centipawn_loss=centipawn_loss,
+                                category=category,
+                                tactical_tags=deduped_tactical_tags,
+                                missed_mate=mate_note is not None,
+                                note=deduped_tactic_notes[0] if deduped_tactic_notes else None,
+                                notes=deduped_tactic_notes,
+                                tactical_events=tactical_events,
+                            )
+                        )
+                    else:
+                        spectacular, sacrifice = _is_spectacular_move(
+                            board_before=board,
+                            board_after=board_played,
+                            player_color=player_color,
+                            eval_before=eval_before,
+                            eval_after_played=eval_after_played,
+                            centipawn_loss=centipawn_loss,
+                        )
+                        if spectacular:
+                            highlights.append(
+                                MoveHighlight(
+                                    move_number=_full_move_number(ply),
+                                    ply=ply,
+                                    color=color,
+                                    player_move=board.san(move),
+                                    best_move=board.san(best_move),
+                                    eval_before_cp=eval_before.cp,
+                                    eval_after_played_cp=eval_after_played.cp,
+                                    centipawn_loss=centipawn_loss,
+                                    sacrifice_cp=sacrifice,
+                                    category=MoveHighlightCategory.SPECTACULAR,
+                                )
+                            )
 
+                    board.push(move)
+
+            if _should_infer_result(summary):
+                summary.result = _known_board_result(board)
+                if summary.result is None or summary.result == "*":
+                    final_eval = _snapshot_after_move(board, engine, depth, player_color)
+                    summary.result = _infer_unfinished_result(player_color, final_eval)
+
+    perf_stat_summary(
+        "analysis.stockfish_calls",
+        "stockfish.analyse_ms",
+        total_ply=total_ply,
+        player_moves=player_moves,
+    )
+    perf_stat_summary("analysis.tactical_detection", "tactics.detect_ms", player_moves=player_moves)
+    perf_event(
+        "analysis.output_counts",
+        issues=len(issues),
+        highlights=len(highlights),
+        tactical_events=len(all_tactical_events),
+    )
     return summary, issues, highlights, all_tactical_events
 
 

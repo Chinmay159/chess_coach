@@ -15,6 +15,7 @@ from app.models.coach_schemas import CoachChatRequest, CoachChatResponse
 from app.services.behavior_analyzer import build_behavior_model
 from app.services.coach_context import CoachContextBuilder
 from app.services.gemini_coach import generate_coach_reply, stream_coach_reply
+from app.services.perf import perf_context, perf_event, perf_span
 from app.services.profile_aggregator import build_player_profile
 
 router = APIRouter(prefix="/coach", tags=["coach"])
@@ -22,22 +23,30 @@ logger = logging.getLogger(__name__)
 
 
 async def _build_context(request: CoachChatRequest, user_id: str):
-    games = await asyncio.to_thread(list_games_for_user, user_id)
-    profile = await asyncio.to_thread(build_player_profile, games)
+    with perf_span("coach.list_games"):
+        games = await asyncio.to_thread(list_games_for_user, user_id)
+    with perf_span("coach.build_player_profile", games=len(games)):
+        profile = await asyncio.to_thread(build_player_profile, games)
 
-    fingerprint = games_fingerprint(games)
-    behavior = await asyncio.to_thread(get_cached_behavior, user_id, fingerprint)
+    with perf_span("coach.behavior_fingerprint", games=len(games)):
+        fingerprint = games_fingerprint(games)
+    with perf_span("coach.behavior_cache_lookup"):
+        behavior = await asyncio.to_thread(get_cached_behavior, user_id, fingerprint)
+    perf_event("coach.behavior_cache_result", hit=behavior is not None)
     if behavior is None:
-        behavior = await asyncio.to_thread(build_behavior_model, games)
-        await asyncio.to_thread(save_behavior_cache, user_id, fingerprint, behavior)
+        with perf_span("coach.build_behavior_model", games=len(games)):
+            behavior = await asyncio.to_thread(build_behavior_model, games)
+        with perf_span("coach.save_behavior_cache"):
+            await asyncio.to_thread(save_behavior_cache, user_id, fingerprint, behavior)
 
-    return CoachContextBuilder().build(
-        question=request.message,
-        history=request.history,
-        games=games,
-        profile=profile,
-        behavior=behavior,
-    )
+    with perf_span("coach.build_context"):
+        return CoachContextBuilder().build(
+            question=request.message,
+            history=request.history,
+            games=games,
+            profile=profile,
+            behavior=behavior,
+        )
 
 
 @router.post("/chat", response_model=CoachChatResponse)
@@ -45,14 +54,16 @@ async def chat_with_coach(
     request: CoachChatRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> CoachChatResponse:
-    context = await _build_context(request, user_id)
-    reply = await asyncio.to_thread(
-        generate_coach_reply,
-        message=request.message,
-        history=request.history,
-        context_text=context.context_text,
-    )
-    return CoachChatResponse(message=reply)
+    with perf_context("coach"):
+        context = await _build_context(request, user_id)
+        with perf_span("coach.generate_reply"):
+            reply = await asyncio.to_thread(
+                generate_coach_reply,
+                message=request.message,
+                history=request.history,
+                context_text=context.context_text,
+            )
+        return CoachChatResponse(message=reply)
 
 
 @router.post("/chat/stream")
@@ -60,22 +71,24 @@ async def stream_chat_with_coach(
     request: CoachChatRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> StreamingResponse:
-    context = await _build_context(request, user_id)
+    with perf_context("coach_stream"):
+        context = await _build_context(request, user_id)
 
-    def chunks() -> Iterator[bytes]:
-        try:
-            for text in stream_coach_reply(
-                message=request.message,
-                history=request.history,
-                context_text=context.context_text,
-            ):
-                yield text.encode("utf-8")
-        except RuntimeError:
-            logger.exception("Coach stream failed after response start")
-            yield "\n\nI could not finish that response. Please try again in a moment.".encode("utf-8")
+        def chunks() -> Iterator[bytes]:
+            try:
+                with perf_span("coach.stream_reply"):
+                    for text in stream_coach_reply(
+                        message=request.message,
+                        history=request.history,
+                        context_text=context.context_text,
+                    ):
+                        yield text.encode("utf-8")
+            except RuntimeError:
+                logger.exception("Coach stream failed after response start")
+                yield "\n\nI could not finish that response. Please try again in a moment.".encode("utf-8")
 
-    return StreamingResponse(
-        iterate_in_threadpool(chunks()),
-        media_type="text/plain; charset=utf-8",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+        return StreamingResponse(
+            iterate_in_threadpool(chunks()),
+            media_type="text/plain; charset=utf-8",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
