@@ -21,7 +21,7 @@ from app.models.behavior_schemas import (
     TacticalPatterns,
 )
 from app.models.profile_schemas import GamePhase
-from app.services.behavior_scanner import aggregate_signals, scan_game
+from app.services.behavior_scanner import GameBehaviorSignals, aggregate_signals, scan_game
 from app.services.player_insights import build_player_insights
 
 WINNING_CP = 200
@@ -524,6 +524,14 @@ def _top_strengths(
 
 
 def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
+    game_signals = [scan_game(game) for game in games]
+    return build_behavior_model_from_signals(games, game_signals)
+
+
+def build_behavior_model_from_signals(
+    games: list[StoredGame],
+    game_signals: list[GameBehaviorSignals],
+) -> BehaviorModel:
     if not games:
         return BehaviorModel(
             total_games=0,
@@ -577,7 +585,6 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
             emerging_insights=[],
         )
 
-    game_signals = [scan_game(game) for game in games]
     agg = aggregate_signals(game_signals)
     winning_eligible, winning_lost, drawn_eligible, drawn_lost, drawn_loss_evidence = _conversion_position_counts(games)
 

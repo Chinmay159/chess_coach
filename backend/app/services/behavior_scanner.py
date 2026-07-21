@@ -3,6 +3,8 @@ from __future__ import annotations
 import io
 from collections import Counter
 from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any
 
 import chess
 import chess.pgn
@@ -10,6 +12,7 @@ import chess.pgn
 from app.db.repository import StoredGame
 from app.models.schemas import MistakeCategory
 from app.services.profile_aggregator import OPENING_MAX_MOVE, _phase_for_move
+from app.models.profile_schemas import GamePhase
 
 WINNING_CP = 200
 STYLE_AHEAD_CP = 200
@@ -70,6 +73,88 @@ class AggregateBehaviorSignals:
     phase_loss_counts: Counter = field(default_factory=Counter)
     style_counts: Counter = field(default_factory=Counter)
     style_game_counts: Counter = field(default_factory=Counter)
+
+
+def _json_key_part(value: Any) -> Any:
+    if isinstance(value, Enum):
+        return value.value
+    return value
+
+
+def _restore_key_part(value: Any) -> Any:
+    if value in {phase.value for phase in GamePhase}:
+        return GamePhase(value)
+    return value
+
+
+def _counter_to_json(counter: Counter) -> list[dict[str, Any]]:
+    return [
+        {
+            "key": (
+                [_json_key_part(part) for part in key]
+                if isinstance(key, tuple)
+                else _json_key_part(key)
+            ),
+            "count": count,
+        }
+        for key, count in counter.items()
+    ]
+
+
+def _counter_from_json(items: list[dict[str, Any]]) -> Counter:
+    counter = Counter()
+    for item in items:
+        key = item["key"]
+        if isinstance(key, list):
+            key = tuple(_restore_key_part(part) for part in key)
+        else:
+            key = _restore_key_part(key)
+        counter[key] = item["count"]
+    return counter
+
+
+def behavior_signals_to_json(signals: GameBehaviorSignals) -> dict[str, Any]:
+    return {
+        "player_moves": signals.player_moves,
+        "hanging_piece_events": signals.hanging_piece_events,
+        "tactical_misses": signals.tactical_misses,
+        "missed_mates": signals.missed_mates,
+        "fork_related_blunders": signals.fork_related_blunders,
+        "development_delay": signals.development_delay,
+        "king_safety_events": signals.king_safety_events,
+        "center_control_events": signals.center_control_events,
+        "conversion_failure": signals.conversion_failure,
+        "capture_or_check_moves": signals.capture_or_check_moves,
+        "blunders": signals.blunders,
+        "mistakes": signals.mistakes,
+        "tactic_counts": _counter_to_json(signals.tactic_counts),
+        "tactic_interaction_counts": _counter_to_json(signals.tactic_interaction_counts),
+        "phase_loss_counts": _counter_to_json(signals.phase_loss_counts),
+        "style_counts": _counter_to_json(signals.style_counts),
+        "style_games": _counter_to_json(signals.style_games),
+    }
+
+
+def behavior_signals_from_json(payload: dict[str, Any]) -> GameBehaviorSignals:
+    return GameBehaviorSignals(
+        player_moves=payload.get("player_moves", 0),
+        hanging_piece_events=payload.get("hanging_piece_events", 0),
+        tactical_misses=payload.get("tactical_misses", 0),
+        missed_mates=payload.get("missed_mates", 0),
+        fork_related_blunders=payload.get("fork_related_blunders", 0),
+        development_delay=payload.get("development_delay", False),
+        king_safety_events=payload.get("king_safety_events", 0),
+        center_control_events=payload.get("center_control_events", 0),
+        conversion_failure=payload.get("conversion_failure", False),
+        capture_or_check_moves=payload.get("capture_or_check_moves", 0),
+        blunders=payload.get("blunders", 0),
+        mistakes=payload.get("mistakes", 0),
+        tactic_counts=_counter_from_json(payload.get("tactic_counts", [])),
+        tactic_interaction_counts=_counter_from_json(payload.get("tactic_interaction_counts", [])),
+        phase_loss_counts=_counter_from_json(payload.get("phase_loss_counts", [])),
+        style_counts=_counter_from_json(payload.get("style_counts", [])),
+        style_games=_counter_from_json(payload.get("style_games", [])),
+    )
 
 
 def _chess_color(player_color: str) -> chess.Color:

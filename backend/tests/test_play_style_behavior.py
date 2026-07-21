@@ -2,8 +2,12 @@ from __future__ import annotations
 
 from app.db.repository import StoredGame
 from app.models.schemas import GameSummary, MistakeCategory, MoveIssue
-from app.services.behavior_analyzer import build_behavior_model
-from app.services.behavior_scanner import scan_game
+from app.services.behavior_analyzer import build_behavior_model, build_behavior_model_from_signals
+from app.services.behavior_scanner import (
+    behavior_signals_from_json,
+    behavior_signals_to_json,
+    scan_game,
+)
 
 
 def _game(
@@ -58,6 +62,29 @@ def test_queen_trades_count_only_when_real_choice_exists():
     assert queen_trades.opportunities == 2
     assert queen_trades.choices_matching_tendency == 1
     assert queen_trades.rate == 0.5
+
+
+def test_behavior_model_from_stored_game_signals_matches_full_scan():
+    games = [
+        _game(
+            21,
+            '[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4q3/4Q2K w - - 0 1"]\n\n1. Qxe2+ *',
+        ),
+        _game(
+            22,
+            '[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/8/R6K w - - 0 1"]\n\n1. Ra8+ *',
+            issues=[_issue(1, -300, -280)],
+        ),
+    ]
+
+    old_model = build_behavior_model(games)
+    saved_signals = [
+        behavior_signals_from_json(behavior_signals_to_json(scan_game(game)))
+        for game in games
+    ]
+    new_model = build_behavior_model_from_signals(games, saved_signals)
+
+    assert new_model.model_dump() == old_model.model_dump()
 
 
 def test_forced_recaptures_do_not_count_as_simplification_choices():
