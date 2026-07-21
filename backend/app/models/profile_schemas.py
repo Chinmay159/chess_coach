@@ -39,4 +39,5 @@ class PlayerProfile(BaseModel):
     weaknesses: list[str]
     strength_insights: list[PlayerInsight] = Field(default_factory=list)
     weakness_insights: list[PlayerInsight] = Field(default_factory=list)
+    emerging_insights: list[PlayerInsight] = Field(default_factory=list)
     error_trend: list[DailyMetrics] = Field(default_factory=list)

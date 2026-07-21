@@ -29,4 +29,5 @@ class PlayerInsight(BaseModel):
     confidence: float
     score: float
     trend: str = "insufficient_data"
+    maturity: str = "established"
     evidence_details: PlayerInsightEvidence = Field(default_factory=PlayerInsightEvidence)

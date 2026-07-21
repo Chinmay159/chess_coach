@@ -12,8 +12,19 @@ from app.models.schemas import MistakeCategory
 from app.services.profile_aggregator import OPENING_MAX_MOVE, _phase_for_move
 
 WINNING_CP = 200
+STYLE_AHEAD_CP = 200
+STYLE_BEHIND_CP = -200
 SIGNIFICANT_DROP_CP = 80
 TACTICAL_MISS_CP = 100
+
+PIECE_VALUES = {
+    chess.PAWN: 100,
+    chess.KNIGHT: 300,
+    chess.BISHOP: 300,
+    chess.ROOK: 500,
+    chess.QUEEN: 900,
+    chess.KING: 0,
+}
 
 
 @dataclass
@@ -33,6 +44,8 @@ class GameBehaviorSignals:
     tactic_counts: Counter = field(default_factory=Counter)
     tactic_interaction_counts: Counter = field(default_factory=Counter)
     phase_loss_counts: Counter = field(default_factory=Counter)
+    style_counts: Counter = field(default_factory=Counter)
+    style_games: Counter = field(default_factory=Counter)
 
 
 @dataclass
@@ -55,6 +68,8 @@ class AggregateBehaviorSignals:
     tactic_game_counts: Counter = field(default_factory=Counter)
     tactic_interaction_counts: Counter = field(default_factory=Counter)
     phase_loss_counts: Counter = field(default_factory=Counter)
+    style_counts: Counter = field(default_factory=Counter)
+    style_game_counts: Counter = field(default_factory=Counter)
 
 
 def _chess_color(player_color: str) -> chess.Color:
@@ -63,6 +78,172 @@ def _chess_color(player_color: str) -> chess.Color:
 
 def _is_forcing_san(san: str) -> bool:
     return "x" in san or "+" in san or "#" in san
+
+
+def _material_balance(board: chess.Board, player: chess.Color) -> int:
+    total = 0
+    for piece in board.piece_map().values():
+        value = PIECE_VALUES[piece.piece_type]
+        total += value if piece.color == player else -value
+    return total
+
+
+def _game_state(eval_cp: int) -> str:
+    if eval_cp >= STYLE_AHEAD_CP:
+        return "ahead"
+    if eval_cp <= STYLE_BEHIND_CP:
+        return "behind"
+    return "equal"
+
+
+def _is_recapture(board: chess.Board, move: chess.Move) -> bool:
+    return (
+        board.peek().to_square == move.to_square
+        if board.move_stack
+        else False
+    )
+
+
+def _is_check(board: chess.Board, move: chess.Move) -> bool:
+    probe = board.copy(stack=False)
+    probe.push(move)
+    return probe.is_check()
+
+
+def _captured_piece(board: chess.Board, move: chess.Move) -> chess.Piece | None:
+    if board.is_en_passant(move):
+        offset = -8 if board.turn == chess.WHITE else 8
+        return board.piece_at(move.to_square + offset)
+    return board.piece_at(move.to_square)
+
+
+def _is_meaningful_capture(board: chess.Board, move: chess.Move) -> bool:
+    moving_piece = board.piece_at(move.from_square)
+    captured = _captured_piece(board, move)
+    if moving_piece is None or captured is None:
+        return False
+    if _is_recapture(board, move):
+        return False
+    return PIECE_VALUES[captured.piece_type] >= PIECE_VALUES[moving_piece.piece_type] - 100
+
+
+def _is_exchange_capture(board: chess.Board, move: chess.Move) -> bool:
+    moving_piece = board.piece_at(move.from_square)
+    captured = _captured_piece(board, move)
+    if moving_piece is None or captured is None:
+        return False
+    if moving_piece.piece_type == chess.PAWN or captured.piece_type == chess.PAWN:
+        return False
+    if _is_recapture(board, move):
+        return False
+    return abs(PIECE_VALUES[moving_piece.piece_type] - PIECE_VALUES[captured.piece_type]) <= 200
+
+
+def _is_queen_trade_capture(board: chess.Board, move: chess.Move) -> bool:
+    moving_piece = board.piece_at(move.from_square)
+    captured = _captured_piece(board, move)
+    return (
+        moving_piece is not None
+        and captured is not None
+        and moving_piece.piece_type == chess.QUEEN
+        and captured.piece_type == chess.QUEEN
+        and not _is_recapture(board, move)
+    )
+
+
+def _attacks_high_value_piece(board: chess.Board, move: chess.Move) -> bool:
+    moving_piece = board.piece_at(move.from_square)
+    if moving_piece is None:
+        return False
+    probe = board.copy(stack=False)
+    probe.push(move)
+    moved_piece = probe.piece_at(move.to_square)
+    if moved_piece is None:
+        return False
+    for target_square in probe.attacks(move.to_square):
+        target = probe.piece_at(target_square)
+        if target is not None and target.color != moved_piece.color and PIECE_VALUES[target.piece_type] >= 500:
+            return True
+    return False
+
+
+def _king_pressure_move(board: chess.Board, move: chess.Move, player: chess.Color) -> bool:
+    enemy_king = board.king(not player)
+    moving_piece = board.piece_at(move.from_square)
+    if enemy_king is None or moving_piece is None:
+        return False
+    before_attackers = len(board.attackers(player, enemy_king))
+    probe = board.copy(stack=False)
+    probe.push(move)
+    after_attackers = len(probe.attackers(player, enemy_king))
+    if after_attackers > before_attackers:
+        return True
+    return (
+        moving_piece.piece_type == chess.PAWN
+        and abs(chess.square_file(move.to_square) - chess.square_file(enemy_king)) <= 1
+        and (
+            chess.square_rank(move.to_square) > chess.square_rank(move.from_square)
+            if player == chess.WHITE
+            else chess.square_rank(move.to_square) < chess.square_rank(move.from_square)
+        )
+    )
+
+
+def _own_king_pawn_push(board: chess.Board, move: chess.Move, player: chess.Color) -> bool:
+    own_king = board.king(player)
+    moving_piece = board.piece_at(move.from_square)
+    if own_king is None or moving_piece is None or moving_piece.piece_type != chess.PAWN:
+        return False
+    return (
+        abs(chess.square_file(move.from_square) - chess.square_file(own_king)) <= 1
+        and abs(chess.square_rank(move.from_square) - chess.square_rank(own_king)) <= 1
+    )
+
+
+def _is_sacrifice_choice(board: chess.Board, move: chess.Move, player: chess.Color) -> bool:
+    before = _material_balance(board, player)
+    probe = board.copy(stack=False)
+    probe.push(move)
+    after = _material_balance(probe, player)
+    moved_piece = probe.piece_at(move.to_square)
+    if moved_piece is not None and probe.is_attacked_by(not player, move.to_square):
+        after -= PIECE_VALUES[moved_piece.piece_type]
+    return before - after >= 250
+
+
+def _is_risk_choice(board: chess.Board, move: chess.Move, player: chess.Color) -> bool:
+    return _is_sacrifice_choice(board, move, player) or _own_king_pawn_push(board, move, player)
+
+
+def _legal_style_options(board: chess.Board) -> list[chess.Move]:
+    return list(board.legal_moves)
+
+
+def _style_eval_for_ply(issue_by_ply: dict[int, object], ply: int) -> int:
+    issue = issue_by_ply.get(ply)
+    return int(issue.eval_before_cp) if issue is not None else 0
+
+
+def _record_style_choice(
+    signals: GameBehaviorSignals,
+    game_style_keys: set[tuple[str, str]],
+    *,
+    key: str,
+    state: str,
+    opportunity: bool,
+    chosen: bool,
+) -> None:
+    if not opportunity:
+        return
+    signals.style_counts[(key, "opportunities")] += 1
+    signals.style_counts[(key, state, "opportunities")] += 1
+    game_style_keys.add((key, "opportunities"))
+    game_style_keys.add((key, state, "opportunities"))
+    if chosen:
+        signals.style_counts[(key, "choices")] += 1
+        signals.style_counts[(key, state, "choices")] += 1
+        game_style_keys.add((key, "choices"))
+        game_style_keys.add((key, state, "choices"))
 
 
 def _is_undefended_or_lost(board: chess.Board, square: chess.Square, player: chess.Color) -> bool:
@@ -145,6 +326,7 @@ def scan_game(game: StoredGame) -> GameBehaviorSignals:
     had_winning_position = False
     opening_issues = 0
     checked_development = False
+    game_style_keys: set[tuple[str, str]] = set()
 
     ply = 0
     for move in pgn_game.mainline_moves():
@@ -152,6 +334,7 @@ def scan_game(game: StoredGame) -> GameBehaviorSignals:
         mover = board.turn
         board_before = board.copy()
         san = board.san(move)
+        legal_options = _legal_style_options(board_before)
         board.push(move)
 
         if mover != player:
@@ -160,6 +343,131 @@ def scan_game(game: StoredGame) -> GameBehaviorSignals:
         signals.player_moves += 1
         move_number = (ply + 1) // 2
         issue = issue_by_ply.get(ply)
+        eval_before = _style_eval_for_ply(issue_by_ply, ply)
+        state = _game_state(eval_before)
+        meaningful_choice = len(legal_options) > 1
+
+        if meaningful_choice:
+            found_tactical_event = any(
+                event.player_interaction == "found"
+                for event in events_by_ply.get(ply, [])
+            )
+            forcing_options = [
+                option
+                for option in legal_options
+                if _is_check(board_before, option) or _is_meaningful_capture(board_before, option)
+            ]
+            initiative_options = [
+                option
+                for option in legal_options
+                if _is_check(board_before, option) or _attacks_high_value_piece(board_before, option)
+            ]
+            tactical_options = [
+                option for option in legal_options if _is_meaningful_capture(board_before, option)
+            ]
+            exchange_options = [
+                option for option in legal_options if _is_exchange_capture(board_before, option)
+            ]
+            queen_trade_options = [
+                option for option in legal_options if _is_queen_trade_capture(board_before, option)
+            ]
+            aggression_options = [
+                option
+                for option in legal_options
+                if _king_pressure_move(board_before, option, player)
+                or _attacks_high_value_piece(board_before, option)
+            ]
+            risk_options = [
+                option for option in legal_options if _is_risk_choice(board_before, option, player)
+            ]
+            sacrifice_options = [
+                option for option in legal_options if _is_sacrifice_choice(board_before, option, player)
+            ]
+
+            chosen_forcing = _is_check(board_before, move) or _is_meaningful_capture(board_before, move)
+            chosen_exchange = _is_exchange_capture(board_before, move)
+            chosen_queen_trade = _is_queen_trade_capture(board_before, move)
+            chosen_initiative = _is_check(board_before, move) or _attacks_high_value_piece(board_before, move)
+            chosen_aggression = _king_pressure_move(board_before, move, player) or _attacks_high_value_piece(board_before, move)
+            blundered = issue is not None and issue.category == MistakeCategory.BLUNDER
+            chosen_sacrifice = _is_sacrifice_choice(board_before, move, player) and not blundered
+            chosen_risk = _is_risk_choice(board_before, move, player) and not blundered
+            chosen_tactical = _is_meaningful_capture(board_before, move) or found_tactical_event
+            counterplay_opportunity = state == "behind" and bool(initiative_options or forcing_options)
+            chosen_counterplay = state == "behind" and (chosen_initiative or chosen_forcing)
+
+            _record_style_choice(
+                signals,
+                game_style_keys,
+                key="forcing",
+                state=state,
+                opportunity=bool(forcing_options),
+                chosen=chosen_forcing,
+            )
+            _record_style_choice(
+                signals,
+                game_style_keys,
+                key="simplification",
+                state=state,
+                opportunity=bool(exchange_options),
+                chosen=chosen_exchange,
+            )
+            _record_style_choice(
+                signals,
+                game_style_keys,
+                key="queen_trade",
+                state=state,
+                opportunity=bool(queen_trade_options),
+                chosen=chosen_queen_trade,
+            )
+            _record_style_choice(
+                signals,
+                game_style_keys,
+                key="initiative",
+                state=state,
+                opportunity=bool(initiative_options),
+                chosen=chosen_initiative,
+            )
+            _record_style_choice(
+                signals,
+                game_style_keys,
+                key="aggression",
+                state=state,
+                opportunity=bool(aggression_options),
+                chosen=chosen_aggression,
+            )
+            _record_style_choice(
+                signals,
+                game_style_keys,
+                key="risk",
+                state=state,
+                opportunity=bool(risk_options),
+                chosen=chosen_risk,
+            )
+            _record_style_choice(
+                signals,
+                game_style_keys,
+                key="sacrifice",
+                state=state,
+                opportunity=bool(sacrifice_options),
+                chosen=chosen_sacrifice,
+            )
+            _record_style_choice(
+                signals,
+                game_style_keys,
+                key="tactical",
+                state=state,
+                opportunity=bool(tactical_options) or found_tactical_event,
+                chosen=chosen_tactical,
+            )
+            _record_style_choice(
+                signals,
+                game_style_keys,
+                key="counterplay",
+                state=state,
+                opportunity=counterplay_opportunity,
+                chosen=chosen_counterplay,
+            )
 
         if _is_forcing_san(san):
             signals.capture_or_check_moves += 1
@@ -220,6 +528,8 @@ def scan_game(game: StoredGame) -> GameBehaviorSignals:
             if issue and issue.centipawn_loss >= SIGNIFICANT_DROP_CP:
                 signals.king_safety_events += 1
 
+    signals.style_games.update(game_style_keys)
+
     if had_winning_position and (
         signals.conversion_failure or _is_loss_result(game.summary.result, game.player_color)
     ):
@@ -249,4 +559,6 @@ def aggregate_signals(game_signals: list[GameBehaviorSignals]) -> AggregateBehav
         agg.tactic_game_counts.update(game.tactic_counts.keys())
         agg.tactic_interaction_counts.update(game.tactic_interaction_counts)
         agg.phase_loss_counts.update(game.phase_loss_counts)
+        agg.style_counts.update(game.style_counts)
+        agg.style_game_counts.update(game.style_games)
     return agg

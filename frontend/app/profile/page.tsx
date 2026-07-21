@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import ErrorState from "@/components/ErrorState";
 import LoadingState from "@/components/LoadingState";
@@ -8,6 +8,10 @@ import ProfileDashboard from "@/components/ProfileDashboard";
 import { useAuth } from "@/components/AuthProvider";
 import { generatePlayerProfile, getGamesMeta } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
+import {
+  displayNameForUser,
+  googleAvatarUrlForUser,
+} from "@/lib/userProfile";
 import {
   clearCachedView,
   isSameMeta,
@@ -19,7 +23,6 @@ import type { PlayerProfile } from "@/types/profile";
 
 type ViewState = "idle" | "loading" | "success" | "error";
 const PROFILE_CACHE_PREFIX = "chess-coach:v3:profile";
-const AVATAR_BUCKET = "avatars";
 
 function hasCurrentProfileShape(profile: PlayerProfile, meta?: ViewCacheMeta | null): boolean {
   const hasMistakeField =
@@ -27,18 +30,15 @@ function hasCurrentProfileShape(profile: PlayerProfile, meta?: ViewCacheMeta | n
     (profile.total_games === 0 ||
       meta?.total_games === 0 ||
       typeof profile.most_common_mistake === "string");
-  const hasCurrentWeaknessMessages = !profile.weaknesses.some((weakness) =>
-    weakness.startsWith("Blunder rate is high!"),
-  );
+  const hasStructuredInsights =
+    Array.isArray(profile.strength_insights) &&
+    Array.isArray(profile.weakness_insights) &&
+    Array.isArray(profile.emerging_insights);
   return (
     typeof profile.win_rate === "number" &&
     hasMistakeField &&
-    hasCurrentWeaknessMessages
+    hasStructuredInsights
   );
-}
-
-function stringMetadataValue(value: unknown): string | null {
-  return typeof value === "string" && value.trim().length > 0 ? value : null;
 }
 
 function formatMemberSince(createdAt?: string): string {
@@ -66,12 +66,9 @@ export default function ProfilePage() {
   const [retryKey, setRetryKey] = useState(0);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editName, setEditName] = useState("");
-  const [selectedAvatarFile, setSelectedAvatarFile] = useState<File | null>(null);
-  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileEditError, setProfileEditError] = useState("");
   const [imageFailed, setImageFailed] = useState(false);
-  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const userId = user?.id;
@@ -169,14 +166,8 @@ export default function ProfilePage() {
     setRetryKey((key) => key + 1);
     setErrorMessage("");
   }, []);
-  const displayName =
-    stringMetadataValue(user?.user_metadata?.full_name) ??
-    stringMetadataValue(user?.user_metadata?.name) ??
-    user?.email?.split("@")[0] ??
-    "Player";
-  const avatarUrl =
-    stringMetadataValue(user?.user_metadata?.avatar_url) ??
-    stringMetadataValue(user?.user_metadata?.picture);
+  const displayName = displayNameForUser(user);
+  const avatarUrl = googleAvatarUrlForUser(user);
   const memberSince = formatMemberSince(user?.created_at);
   const profileInitial = displayName.charAt(0).toUpperCase();
 
@@ -184,58 +175,10 @@ export default function ProfilePage() {
     setImageFailed(false);
   }, [avatarUrl]);
 
-  useEffect(() => {
-    return () => {
-      if (avatarPreviewUrl) {
-        URL.revokeObjectURL(avatarPreviewUrl);
-      }
-    };
-  }, [avatarPreviewUrl]);
-
   function openProfileEditor() {
     setEditName(displayName);
-    setSelectedAvatarFile(null);
-    setAvatarPreviewUrl(null);
-    if (avatarInputRef.current) {
-      avatarInputRef.current.value = "";
-    }
     setProfileEditError("");
     setEditorOpen(true);
-  }
-
-  function handleAvatarFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0] ?? null;
-    setSelectedAvatarFile(file);
-    setProfileEditError("");
-
-    if (avatarPreviewUrl) {
-      URL.revokeObjectURL(avatarPreviewUrl);
-    }
-    setAvatarPreviewUrl(file ? URL.createObjectURL(file) : null);
-  }
-
-  async function uploadAvatar(file: File): Promise<string> {
-    if (!supabase || !user?.id) {
-      throw new Error("Sign in to upload a profile picture.");
-    }
-
-    const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
-    const safeExtension = extension.replace(/[^a-z0-9]/g, "") || "jpg";
-    const path = `${user.id}/profile.${safeExtension}`;
-    const { error } = await supabase.storage
-      .from(AVATAR_BUCKET)
-      .upload(path, file, {
-        cacheControl: "3600",
-        contentType: file.type || "image/jpeg",
-        upsert: true,
-      });
-
-    if (error) {
-      throw error;
-    }
-
-    const { data } = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path);
-    return `${data.publicUrl}?v=${Date.now()}`;
   }
 
   async function handleSaveProfile(event: React.FormEvent) {
@@ -254,15 +197,10 @@ export default function ProfilePage() {
     setSavingProfile(true);
     setProfileEditError("");
     try {
-      const nextAvatarUrl = selectedAvatarFile
-        ? await uploadAvatar(selectedAvatarFile)
-        : avatarUrl;
       const { error } = await supabase.auth.updateUser({
         data: {
           full_name: nextName,
           name: nextName,
-          avatar_url: nextAvatarUrl ?? null,
-          picture: nextAvatarUrl ?? null,
         },
       });
 
@@ -280,11 +218,6 @@ export default function ProfilePage() {
     setImageFailed(false);
     setSavingProfile(false);
     setEditorOpen(false);
-    if (avatarPreviewUrl) {
-      URL.revokeObjectURL(avatarPreviewUrl);
-      setAvatarPreviewUrl(null);
-    }
-    setSelectedAvatarFile(null);
   }
 
   return (
@@ -372,51 +305,6 @@ export default function ProfilePage() {
               onChange={(event) => setEditName(event.target.value)}
               className="mt-2 w-full rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 py-2 text-sm text-[var(--on-surface)] outline-none transition focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--secondary-container)]"
             />
-
-            <div className="mt-5">
-              <p className="block text-sm font-semibold text-[var(--on-surface)]">
-                Profile picture
-              </p>
-              <div className="mt-3 flex items-center gap-4">
-                <div className="h-20 w-20 overflow-hidden rounded-2xl border border-[var(--outline-variant)] bg-[var(--secondary-container)]">
-                  {avatarPreviewUrl || avatarUrl ? (
-                    <img
-                      src={avatarPreviewUrl ?? avatarUrl ?? ""}
-                      alt=""
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-2xl font-bold text-[var(--primary)]">
-                      {profileInitial}
-                    </div>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => avatarInputRef.current?.click()}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-2.5 text-sm font-bold text-[var(--on-surface)] transition hover:border-[var(--primary)] hover:text-[var(--primary)]"
-                  >
-                    <span className="material-symbols-outlined text-[20px]">upload_file</span>
-                    Choose image
-                  </button>
-                  <p className="mt-2 truncate text-xs text-[var(--on-surface-variant)]">
-                    {selectedAvatarFile
-                      ? selectedAvatarFile.name
-                      : avatarUrl
-                        ? "Using your current profile picture"
-                        : "No custom profile picture selected"}
-                  </p>
-                </div>
-              </div>
-              <input
-                ref={avatarInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                onChange={handleAvatarFileChange}
-                className="sr-only"
-              />
-            </div>
 
             {profileEditError && (
               <p className="mt-4 rounded-lg border border-[var(--blunder-red)] bg-[var(--surface-container)] px-3 py-2 text-sm text-[var(--blunder-red)]">

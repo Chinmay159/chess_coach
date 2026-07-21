@@ -7,8 +7,15 @@ from app.models.behavior_schemas import (
     AdvancedTacticalMotifRates,
     BehaviorModel,
     ConversionIssues,
+    CoreStyleDimensions,
     DecisionProfile,
+    DecisionTendencies,
+    GameStateBehavior,
+    GameStateStyle,
+    PlayStyleProfile,
     RiskTakingStyle,
+    StyleDimension,
+    StyleRateMetric,
     TacticalMotifRates,
     StrategicPatterns,
     TacticalPatterns,
@@ -265,6 +272,148 @@ def _common_loss_phase(agg) -> GamePhase:
     return agg.phase_loss_counts.most_common(1)[0][0]
 
 
+def _confidence(opportunities: int, games: int) -> float:
+    if opportunities <= 0 or games <= 0:
+        return 0.0
+    opportunity_confidence = min(1.0, opportunities / 20)
+    game_confidence = min(1.0, games / 6)
+    return round((0.65 * opportunity_confidence) + (0.35 * game_confidence), 2)
+
+
+def _style_rate_metric(agg, key: str) -> StyleRateMetric:
+    opportunities = agg.style_counts[(key, "opportunities")]
+    choices = agg.style_counts[(key, "choices")]
+    games = agg.style_game_counts[(key, "opportunities")]
+    return StyleRateMetric(
+        rate=_rate(choices, opportunities),
+        opportunities=opportunities,
+        choices_matching_tendency=choices,
+        games_with_evidence=games,
+        confidence=_confidence(opportunities, games),
+    )
+
+
+def _style_dimension(agg, key: str) -> StyleDimension:
+    metric = _style_rate_metric(agg, key)
+    return StyleDimension(
+        score=round(metric.rate * 100, 1),
+        confidence=metric.confidence,
+        evidence_count=metric.opportunities,
+        games_with_evidence=metric.games_with_evidence,
+        trend=metric.trend,
+    )
+
+
+def _state_rate(agg, key: str, state: str) -> float:
+    return _rate(
+        agg.style_counts[(key, state, "choices")],
+        agg.style_counts[(key, state, "opportunities")],
+    )
+
+
+def _state_opportunities(agg, state: str) -> int:
+    keys = ("initiative", "forcing", "risk", "simplification", "tactical", "counterplay")
+    return max(agg.style_counts[(key, state, "opportunities")] for key in keys)
+
+
+def _state_confidence(agg, state: str) -> float:
+    opportunities = _state_opportunities(agg, state)
+    games = max(
+        agg.style_game_counts[(key, state, "opportunities")]
+        for key in ("initiative", "forcing", "risk", "simplification", "tactical", "counterplay")
+    )
+    return _confidence(opportunities, games)
+
+
+def _game_state_style(agg, state: str) -> GameStateStyle:
+    return GameStateStyle(
+        simplification_rate=_state_rate(agg, "simplification", state),
+        simplification_choices=agg.style_counts[("simplification", state, "choices")],
+        simplification_opportunities=agg.style_counts[("simplification", state, "opportunities")],
+        forcing_move_rate=_state_rate(agg, "forcing", state),
+        forcing_move_choices=agg.style_counts[("forcing", state, "choices")],
+        forcing_move_opportunities=agg.style_counts[("forcing", state, "opportunities")],
+        risk_rate=_state_rate(agg, "risk", state),
+        risk_choices=agg.style_counts[("risk", state, "choices")],
+        risk_opportunities=agg.style_counts[("risk", state, "opportunities")],
+        initiative_rate=_state_rate(agg, "initiative", state),
+        initiative_choices=agg.style_counts[("initiative", state, "choices")],
+        initiative_opportunities=agg.style_counts[("initiative", state, "opportunities")],
+        tactical_rate=_state_rate(agg, "tactical", state),
+        tactical_choices=agg.style_counts[("tactical", state, "choices")],
+        tactical_opportunities=agg.style_counts[("tactical", state, "opportunities")],
+        counterplay_rate=_state_rate(agg, "counterplay", state),
+        counterplay_choices=agg.style_counts[("counterplay", state, "choices")],
+        counterplay_opportunities=agg.style_counts[("counterplay", state, "opportunities")],
+        sacrifice_rate=_state_rate(agg, "sacrifice", state),
+        sacrifice_choices=agg.style_counts[("sacrifice", state, "choices")],
+        sacrifice_opportunities=agg.style_counts[("sacrifice", state, "opportunities")],
+        queen_trade_rate=_state_rate(agg, "queen_trade", state),
+        queen_trade_choices=agg.style_counts[("queen_trade", state, "choices")],
+        queen_trade_opportunities=agg.style_counts[("queen_trade", state, "opportunities")],
+        confidence=_state_confidence(agg, state),
+    )
+
+
+def _style_summary(profile: PlayStyleProfile) -> str:
+    core = profile.core_dimensions
+    tendencies = profile.decision_tendencies
+    parts: list[str] = []
+
+    if core.initiative_seeking.confidence >= 0.45:
+        if core.initiative_seeking.score >= 60:
+            parts.append("You tend to seek initiative and forcing replies")
+        elif core.initiative_seeking.score <= 35:
+            parts.append("You tend to choose quieter, less forcing continuations")
+
+    if core.risk_taking.confidence >= 0.45:
+        if core.risk_taking.score >= 25:
+            parts.append("you are comfortable accepting material or king-safety risk")
+        elif core.risk_taking.score <= 8:
+            parts.append("you are conservative with material and king safety")
+
+    if tendencies.simplification.confidence >= 0.45:
+        if tendencies.simplification.rate >= 0.6:
+            parts.append("you often simplify when exchanges are available")
+        elif tendencies.simplification.rate <= 0.3:
+            parts.append("you often keep complexity on the board")
+
+    behind = profile.game_state_behavior.behind
+    if behind.confidence >= 0.45 and behind.counterplay_rate >= 0.55:
+        parts.append("when behind, you usually look for active counterplay")
+
+    if not parts:
+        return "Not enough repeated style evidence yet."
+
+    sentence = "; ".join(parts)
+    return f"{sentence[0].upper()}{sentence[1:]}."
+
+
+def _play_style_profile(agg) -> PlayStyleProfile:
+    profile = PlayStyleProfile(
+        core_dimensions=CoreStyleDimensions(
+            aggressiveness=_style_dimension(agg, "aggression"),
+            initiative_seeking=_style_dimension(agg, "initiative"),
+            risk_taking=_style_dimension(agg, "risk"),
+            tactical_preference=_style_dimension(agg, "tactical"),
+        ),
+        decision_tendencies=DecisionTendencies(
+            simplification=_style_rate_metric(agg, "simplification"),
+            queen_trades=_style_rate_metric(agg, "queen_trade"),
+            forcing_moves=_style_rate_metric(agg, "forcing"),
+            sacrifice_tendency=_style_rate_metric(agg, "sacrifice"),
+            counterplay=_style_rate_metric(agg, "counterplay"),
+        ),
+        game_state_behavior=GameStateBehavior(
+            ahead=_game_state_style(agg, "ahead"),
+            equal=_game_state_style(agg, "equal"),
+            behind=_game_state_style(agg, "behind"),
+        ),
+    )
+    profile.style_summary = _style_summary(profile)
+    return profile
+
+
 def _top_issues(
     tactical: TacticalPatterns,
     strategic: StrategicPatterns,
@@ -406,12 +555,14 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
                 risk_taking_style=RiskTakingStyle.BALANCED,
                 common_loss_phase=GamePhase.MIDDLEGAME,
             ),
+            play_style=PlayStyleProfile(),
             top_behavioral_issues=[
                 "No games stored yet — analyze PGNs with a user ID first.",
             ],
             top_strength_behaviors=[],
             weakness_insights=[],
             strength_insights=[],
+            emerging_insights=[],
         )
 
     game_signals = [scan_game(game) for game in games]
@@ -447,8 +598,9 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
         risk_taking_style=_risk_style(agg, blunder_rate, aggressiveness),
         common_loss_phase=_common_loss_phase(agg),
     )
+    play_style = _play_style_profile(agg)
 
-    strength_insights, weakness_insights = build_player_insights(games)
+    strength_insights, weakness_insights, emerging_insights = build_player_insights(games)
 
     return BehaviorModel(
         total_games=total_games,
@@ -459,6 +611,7 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
         strategic_patterns=strategic,
         conversion_issues=conversion,
         decision_profile=decision,
+        play_style=play_style,
         top_behavioral_issues=[
             f"{insight.pattern} {insight.evidence} {insight.recommendation}"
             for insight in weakness_insights
@@ -471,4 +624,5 @@ def build_behavior_model(games: list[StoredGame]) -> BehaviorModel:
         or _top_strengths(agg, tactical, strategic, conversion),
         weakness_insights=weakness_insights,
         strength_insights=strength_insights,
+        emerging_insights=emerging_insights,
     )

@@ -34,6 +34,7 @@ export interface PlayerInsight {
   confidence: number;
   score: number;
   trend: "improving" | "worsening" | "stable" | "newly_emerging" | "insufficient_data" | string;
+  maturity?: "established" | "emerging" | string;
   evidence_details: PlayerInsightEvidence;
 }
 
@@ -52,6 +53,7 @@ export interface PlayerProfile {
   weaknesses: string[];
   strength_insights?: PlayerInsight[];
   weakness_insights?: PlayerInsight[];
+  emerging_insights?: PlayerInsight[];
   error_trend: DailyMetrics[];
 }
 
