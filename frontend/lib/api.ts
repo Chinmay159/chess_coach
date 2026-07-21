@@ -12,7 +12,27 @@ import type { PlayerProfile } from "@/types/profile";
 import { readTextStream } from "@/lib/coachStreamReader.mjs";
 import { supabase } from "@/lib/supabase";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+function resolveApiBase(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+  const urls = configured
+    .split(",")
+    .map((url) => url.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+
+  if (typeof window !== "undefined") {
+    const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+    if (isLocalHost) {
+      return (
+        urls.find((url) => url.includes("127.0.0.1") || url.includes("localhost")) ??
+        "http://127.0.0.1:8000"
+      );
+    }
+  }
+
+  return urls.find((url) => !url.includes("127.0.0.1") && !url.includes("localhost")) ?? urls[0];
+}
+
+const API_BASE = resolveApiBase();
 const LICHESS_GAME_UNAVAILABLE_MESSAGE =
   "This game could not be opened on Lichess. Please check that the game link is valid and publicly accessible.";
 
