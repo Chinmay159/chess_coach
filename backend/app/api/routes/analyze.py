@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from contextvars import copy_context
 from functools import partial
 
 import chess.engine
@@ -9,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from app.api.auth import get_current_user_id
 from app.db.repository import save_game
 from app.models.schemas import AnalysisResponse, PlayerColor
+from app.services.perf import perf_context, perf_span
 from app.services.stockfish_analyzer import analyze_pgn_file
 
 router = APIRouter()
@@ -50,57 +52,66 @@ async def analyze_pgn(
     if not file.filename or not file.filename.lower().endswith(".pgn"):
         raise HTTPException(status_code=400, detail="Please upload a .pgn file.")
 
-    content = await _read_pgn_with_limit(file)
-    if not content.strip():
-        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    with perf_context("analyze"):
+        with perf_span("analysis.read_upload", filename=file.filename):
+            content = await _read_pgn_with_limit(file)
+        if not content.strip():
+            raise HTTPException(status_code=400, detail="The uploaded file is empty.")
 
-    try:
-        # Stockfish is CPU-heavy — run off the event loop so other requests stay responsive.
-        loop = asyncio.get_running_loop()
-        summary, issues, highlights, tactical_events = await loop.run_in_executor(
-            None,
-            partial(analyze_pgn_file, content, player_color.value),
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except chess.engine.EngineError as exc:
-        logger.exception("Stockfish engine failed during analysis")
-        raise HTTPException(
-            status_code=500,
-            detail="The analysis engine could not start. Please contact support if this continues.",
-        ) from exc
-    except FileNotFoundError as exc:
-        logger.exception("Stockfish binary was not found during analysis")
-        raise HTTPException(
-            status_code=500,
-            detail="The analysis engine is not configured correctly. Please contact support.",
-        ) from exc
-    except Exception as exc:
-        logger.exception("Analysis failed")
-        raise HTTPException(
-            status_code=500,
-            detail="Analysis failed. Please try again later.",
-        ) from exc
+        try:
+            # Stockfish is CPU-heavy — run off the event loop so other requests stay responsive.
+            loop = asyncio.get_running_loop()
+            context = copy_context()
+            with perf_span(
+                "analysis.engine_total",
+                player_color=player_color.value,
+                upload_bytes=len(content),
+            ):
+                summary, issues, highlights, tactical_events = await loop.run_in_executor(
+                    None,
+                    partial(context.run, analyze_pgn_file, content, player_color.value),
+                )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except chess.engine.EngineError as exc:
+            logger.exception("Stockfish engine failed during analysis")
+            raise HTTPException(
+                status_code=500,
+                detail="The analysis engine could not start. Please contact support if this continues.",
+            ) from exc
+        except FileNotFoundError as exc:
+            logger.exception("Stockfish binary was not found during analysis")
+            raise HTTPException(
+                status_code=500,
+                detail="The analysis engine is not configured correctly. Please contact support.",
+            ) from exc
+        except Exception as exc:
+            logger.exception("Analysis failed")
+            raise HTTPException(
+                status_code=500,
+                detail="Analysis failed. Please try again later.",
+            ) from exc
 
-    saved = save_game(
-        user_id=user_id,
-        pgn_text=content.decode("utf-8", errors="replace"),
-        player_color=player_color,
-        analysis=AnalysisResponse(
+        with perf_span("analysis.persist_game", issues=len(issues), highlights=len(highlights)):
+            saved = save_game(
+                user_id=user_id,
+                pgn_text=content.decode("utf-8", errors="replace"),
+                player_color=player_color,
+                analysis=AnalysisResponse(
+                    summary=summary,
+                    issues=issues,
+                    highlights=highlights,
+                    tactical_events=tactical_events,
+                    coaching_notes=None,
+                ),
+            )
+
+        return AnalysisResponse(
             summary=summary,
             issues=issues,
             highlights=highlights,
             tactical_events=tactical_events,
+            stored_game_id=saved.id,
+            stored_game_public_id=saved.public_id,
             coaching_notes=None,
-        ),
-    )
-
-    return AnalysisResponse(
-        summary=summary,
-        issues=issues,
-        highlights=highlights,
-        tactical_events=tactical_events,
-        stored_game_id=saved.id,
-        stored_game_public_id=saved.public_id,
-        coaching_notes=None,
-    )
+        )
