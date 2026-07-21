@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from functools import partial
 
 import chess.engine
@@ -11,6 +12,30 @@ from app.models.schemas import AnalysisResponse, PlayerColor
 from app.services.stockfish_analyzer import analyze_pgn_file
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+MAX_PGN_UPLOAD_BYTES = 2 * 1024 * 1024
+UPLOAD_CHUNK_BYTES = 1024 * 1024
+
+
+async def _read_pgn_with_limit(file: UploadFile) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+
+    while True:
+        chunk = await file.read(UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+
+        total += len(chunk)
+        if total > MAX_PGN_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="PGN file is too large. Upload a single-game PGN under 2 MB.",
+            )
+        chunks.append(chunk)
+
+    return b"".join(chunks)
 
 
 @router.post("/analyze", response_model=AnalysisResponse)
@@ -25,7 +50,7 @@ async def analyze_pgn(
     if not file.filename or not file.filename.lower().endswith(".pgn"):
         raise HTTPException(status_code=400, detail="Please upload a .pgn file.")
 
-    content = await file.read()
+    content = await _read_pgn_with_limit(file)
     if not content.strip():
         raise HTTPException(status_code=400, detail="The uploaded file is empty.")
 
@@ -39,20 +64,23 @@ async def analyze_pgn(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except chess.engine.EngineError as exc:
+        logger.exception("Stockfish engine failed during analysis")
         raise HTTPException(
             status_code=500,
-            detail=(
-                "Could not start Stockfish. Check STOCKFISH_PATH in backend/.env "
-                f"and ensure Stockfish is installed. ({exc})"
-            ),
+            detail="The analysis engine could not start. Please contact support if this continues.",
         ) from exc
     except FileNotFoundError as exc:
+        logger.exception("Stockfish binary was not found during analysis")
         raise HTTPException(
             status_code=500,
-            detail="Stockfish binary not found. Set STOCKFISH_PATH in backend/.env.",
+            detail="The analysis engine is not configured correctly. Please contact support.",
         ) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Analysis failed: {exc}") from exc
+        logger.exception("Analysis failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Analysis failed. Please try again later.",
+        ) from exc
 
     response = AnalysisResponse(
         summary=summary,

@@ -27,8 +27,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const storedTheme = window.localStorage.getItem("secondmove:theme");
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const shouldUseDark = storedTheme ? storedTheme === "dark" : prefersDark;
+    const shouldUseDark = storedTheme ? storedTheme === "dark" : true;
 
     setDarkMode(shouldUseDark);
     document.documentElement.classList.toggle("dark", shouldUseDark);
@@ -119,16 +118,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
               </span>
             </Link>
 
-            <div className="hidden w-72 items-center gap-2 rounded-full border border-[var(--outline-variant)] bg-[var(--surface-container)] px-4 py-2 md:flex">
-              <span className="material-symbols-outlined text-xl text-[var(--on-surface-variant)]">
-                search
-              </span>
-              <input
-                type="search"
-                placeholder="Search games..."
-                className="w-full border-0 bg-transparent p-0 text-sm text-[var(--on-surface)] placeholder:text-[var(--on-surface-variant)] focus:ring-0"
-              />
-            </div>
+            <div className="hidden md:block" />
 
             <div className="flex items-center gap-2">
               <nav className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 border-t border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-2 py-2 shadow-[0_-8px_24px_rgba(45,90,39,0.08)] md:hidden">
@@ -161,14 +151,6 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
                 <span className="material-symbols-outlined">
                   {darkMode ? "light_mode" : "dark_mode"}
                 </span>
-              </button>
-
-              <button
-                type="button"
-                className="hidden rounded-full p-2 text-[var(--on-surface-variant)] transition hover:bg-[var(--surface-container)] hover:text-[var(--primary)] sm:block"
-                aria-label="Notifications"
-              >
-                <span className="material-symbols-outlined">notifications</span>
               </button>
 
               <div className="relative">

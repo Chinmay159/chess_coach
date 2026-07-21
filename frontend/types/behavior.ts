@@ -71,27 +71,35 @@ export interface GameStateStyle {
   simplification_rate: number;
   simplification_choices: number;
   simplification_opportunities: number;
+  simplification_games_with_evidence?: number;
   forcing_move_rate: number;
   forcing_move_choices: number;
   forcing_move_opportunities: number;
+  forcing_move_games_with_evidence?: number;
   risk_rate: number;
   risk_choices: number;
   risk_opportunities: number;
+  risk_games_with_evidence?: number;
   initiative_rate: number;
   initiative_choices: number;
   initiative_opportunities: number;
+  initiative_games_with_evidence?: number;
   tactical_rate: number;
   tactical_choices: number;
   tactical_opportunities: number;
+  tactical_games_with_evidence?: number;
   counterplay_rate: number;
   counterplay_choices: number;
   counterplay_opportunities: number;
+  counterplay_games_with_evidence?: number;
   sacrifice_rate: number;
   sacrifice_choices: number;
   sacrifice_opportunities: number;
+  sacrifice_games_with_evidence?: number;
   queen_trade_rate: number;
   queen_trade_choices: number;
   queen_trade_opportunities: number;
+  queen_trade_games_with_evidence?: number;
   confidence: number;
 }
 
