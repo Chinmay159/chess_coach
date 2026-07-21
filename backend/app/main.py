@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from app.api.routes import analyze, behavior, coach, games, profile
 from app.config import settings
@@ -50,3 +51,13 @@ app.include_router(coach.router)
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/health/stockfish")
+async def stockfish_health() -> dict[str, str | bool]:
+    resolved_path = settings.resolved_stockfish_path
+    return {
+        "configured_path": settings.stockfish_path,
+        "resolved_path": resolved_path,
+        "exists": Path(resolved_path).exists(),
+    }

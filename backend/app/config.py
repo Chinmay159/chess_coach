@@ -1,3 +1,6 @@
+from pathlib import Path
+from shutil import which
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +29,24 @@ class Settings(BaseSettings):
     @property
     def use_supabase_database(self) -> bool:
         return bool(self.supabase_url.strip() and self.supabase_service_role_key.strip())
+
+    @property
+    def resolved_stockfish_path(self) -> str:
+        configured = self.stockfish_path.strip()
+        if configured and Path(configured).exists():
+            return configured
+
+        for candidate in (
+            which("stockfish"),
+            "/usr/games/stockfish",
+            "/usr/bin/stockfish",
+            "/usr/local/bin/stockfish",
+            "/opt/homebrew/bin/stockfish",
+        ):
+            if candidate and Path(candidate).exists():
+                return candidate
+
+        return configured or "stockfish"
 
 
 settings = Settings()

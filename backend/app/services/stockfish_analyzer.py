@@ -2748,7 +2748,7 @@ def infer_unfinished_game_result(pgn_text: str, player_color: str) -> str:
         return known_result
 
     depth = settings.stockfish_depth
-    with chess.engine.SimpleEngine.popen_uci(settings.stockfish_path) as engine:
+    with chess.engine.SimpleEngine.popen_uci(settings.resolved_stockfish_path) as engine:
         final_eval = _snapshot_after_move(board, engine, depth, player_color)
     return _infer_unfinished_result(player_color, final_eval)
 
@@ -2807,7 +2807,7 @@ def analyze_game(
     all_tactical_events: list[TacticalEvent] = []
     depth = settings.stockfish_depth
 
-    with chess.engine.SimpleEngine.popen_uci(settings.stockfish_path) as engine:
+    with chess.engine.SimpleEngine.popen_uci(settings.resolved_stockfish_path) as engine:
         ply = 0
         for move in game.mainline_moves():
             ply += 1
