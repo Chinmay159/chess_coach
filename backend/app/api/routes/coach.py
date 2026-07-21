@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Iterator
 
@@ -114,13 +115,18 @@ async def stream_chat_with_coach(
                         history=request.history,
                         context_text=context.context_text,
                     ):
-                        yield text.encode("utf-8")
+                        yield f"data: {json.dumps(text)}\n\n".encode("utf-8")
             except RuntimeError:
                 logger.exception("Coach stream failed after response start")
-                yield "\n\nI could not finish that response. Please try again in a moment.".encode("utf-8")
+                error_text = "\n\nI could not finish that response. Please try again in a moment."
+                yield f"data: {json.dumps(error_text)}\n\n".encode("utf-8")
 
         return StreamingResponse(
             iterate_in_threadpool(chunks()),
-            media_type="text/plain; charset=utf-8",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache, no-transform",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
         )
