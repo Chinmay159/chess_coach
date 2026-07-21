@@ -74,22 +74,77 @@ function levelLabel(rate: number): string {
   return "Low";
 }
 
+function dimensionExplanation(label: string, level: string): string {
+  const explanations: Record<string, Record<string, string>> = {
+    Aggressiveness: {
+      Low: "You relatively rarely choose moves that create immediate attacking pressure.",
+      Moderate: "You sometimes choose moves that create immediate attacking pressure, but it is not your default mode.",
+      High: "You often choose moves that create immediate attacking pressure when those options exist.",
+    },
+    "Initiative Seeking": {
+      Low: "You usually do not prioritize moves that immediately force or constrain your opponent's reply.",
+      Moderate: "You mix initiative-seeking moves with quieter continuations when both are available.",
+      High: "You often choose moves that immediately force or constrain your opponent's reply.",
+    },
+    "Risk Taking": {
+      Low: "You generally avoid voluntarily accepting material, king-safety, or positional risk.",
+      Moderate: "You sometimes accept risk, but not so often that it dominates your style.",
+      High: "You often accept material, king-safety, or positional risk when those options exist.",
+    },
+    "Tactical Preference": {
+      Low: "You more often choose quieter or positional continuations than concrete tactical ones.",
+      Moderate: "You balance concrete tactical continuations with quieter positional choices.",
+      High: "You often choose concrete tactical continuations when they are available.",
+    },
+  };
+  return explanations[label]?.[level] ?? "This describes how often your choices matched this style behavior.";
+}
+
+function dimensionTooltip(label: string): string {
+  const tooltips: Record<string, string> = {
+    Aggressiveness: "Share of qualifying decisions where your move created immediate attacking pressure, such as king pressure or attacks on high-value pieces. This is not all moves.",
+    "Initiative Seeking": "Share of qualifying decisions where your move checked, attacked a high-value piece, or otherwise forced/constrained the opponent. This is not all moves.",
+    "Risk Taking": "Share of qualifying decisions where your move voluntarily accepted material, king-safety, or positional risk. This is not all moves.",
+    "Tactical Preference": "Share of qualifying decisions where your move chose a concrete tactical continuation, such as a meaningful capture or detected tactical idea. This is not all moves.",
+  };
+  return tooltips[label] ?? "Share of qualifying decisions where your choice matched this style behavior. This is not all moves.";
+}
+
+function tendencyExplanation(label: string): string {
+  const explanations: Record<string, string> = {
+    Simplification: "The percentage of relevant exchange opportunities where you chose to simplify the position.",
+    "Queen Trades": "The percentage of relevant queen-trade opportunities where you chose to trade queens.",
+    "Forcing Moves": "The percentage of qualifying decisions where you chose a forcing continuation.",
+    Sacrifices: "The percentage of qualifying sacrifice opportunities where you voluntarily chose a sacrifice.",
+    Counterplay: "The percentage of relevant opportunities while worse where you chose to create active counterplay.",
+  };
+  return explanations[label] ?? "The percentage of qualifying opportunities where your choice matched this tendency.";
+}
+
 function DimensionCard({ label, metric }: { label: string; metric: StyleDimension }) {
   const clampedScore = Math.max(0, Math.min(100, metric.score));
   const rate = clampedScore / 100;
+  const level = levelLabel(rate);
 
   return (
     <div className="rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-4">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-[var(--on-surface)]">{label}</h3>
-        <span className="font-mono text-sm font-bold text-[var(--primary)]">{formatRate(rate)}</span>
+        <span
+          className="font-mono text-sm font-bold text-[var(--primary)]"
+          title={dimensionTooltip(label)}
+        >
+          {formatRate(rate)}
+        </span>
       </div>
       <div className="mt-3 h-3 overflow-hidden rounded-full bg-[var(--surface-container)]">
         <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${clampedScore}%` }} />
       </div>
-      <p className="mt-2 text-xs font-semibold text-[var(--on-surface)]">{levelLabel(rate)}</p>
-      <p className="mt-1 text-xs text-[var(--on-surface-variant)]">
-        Based on {metric.evidence_count} qualifying decisions across {metric.games_with_evidence} games · {formatConfidence(metric.confidence)}
+      <p className="mt-2 text-xs font-semibold text-[var(--on-surface)]">
+        {level}
+      </p>
+      <p className="mt-2 text-xs leading-5 text-[var(--on-surface-variant)]">
+        {dimensionExplanation(label, level)}
       </p>
     </div>
   );
@@ -103,7 +158,10 @@ function RateCard({ label, metric }: { label: string; metric: StyleRateMetric })
     <div className="rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-4">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-[var(--on-surface)]">{label}</h3>
-        <span className="font-mono text-sm font-bold text-[var(--primary)]">
+        <span
+          className="font-mono text-sm font-bold text-[var(--primary)]"
+          title="Percentage of metric-specific qualifying opportunities where your choice matched this tendency. This is not all moves."
+        >
           {metric.opportunities > 0 ? formatRate(metric.rate) : "N/A"}
         </span>
       </div>
@@ -112,6 +170,9 @@ function RateCard({ label, metric }: { label: string; metric: StyleRateMetric })
       </div>
       <p className="mt-2 text-xs font-semibold text-[var(--on-surface)]">
         {metric.opportunities > 0 ? levelLabel(rate) : "Not enough information"}
+      </p>
+      <p className="mt-2 text-xs leading-5 text-[var(--on-surface-variant)]">
+        {tendencyExplanation(label)}
       </p>
     </div>
   );
@@ -136,7 +197,7 @@ function StateMetricRow({
   );
 }
 
-function stateSummary(label: string, state: GameStateStyle): string | null {
+export function stateSummary(label: string, state: GameStateStyle): string | null {
   const pieces: string[] = [];
   if (state.simplification_opportunities >= 3) {
     pieces.push(state.simplification_rate >= 0.55 ? "simplify often" : "keep complexity");
@@ -167,9 +228,6 @@ function GameStateColumn({ label, state }: { label: string; state: GameStateStyl
         <StateMetricRow label="Tactical play" choices={state.tactical_choices} opportunities={state.tactical_opportunities} />
         {label === "Losing" && <StateMetricRow label="Counterplay" choices={state.counterplay_choices} opportunities={state.counterplay_opportunities} />}
       </div>
-      <p className="mt-3 text-xs text-[var(--on-surface-variant)]">
-        Confidence: {formatConfidence(state.confidence)}
-      </p>
     </div>
   );
 }
@@ -237,6 +295,76 @@ function PlayStyleSections({ playStyle }: { playStyle?: PlayStyleProfile }) {
   );
 }
 
+function TacticalMotifsSection({
+  motifEntries,
+  advancedMotifEntries,
+}: {
+  motifEntries: readonly (readonly [keyof typeof MOTIF_LABELS, number])[];
+  advancedMotifEntries: readonly (readonly [keyof typeof ADVANCED_MOTIF_LABELS, number])[];
+}) {
+  return (
+    <SectionCard
+      title="Tactical Motifs"
+      accentClass="text-[var(--secondary)]"
+    >
+      <p className="text-sm text-[var(--on-surface-variant)]">
+        Share of stored games where each engine-backed tactic flag appears at
+        least once.
+      </p>
+
+      <h3 className="mt-5 text-sm font-bold text-[var(--on-surface)]">
+        Common motifs
+      </h3>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {motifEntries.map(([key, value]) => (
+          <Link
+            key={key}
+            href={`/behavior/motifs/${key}`}
+            className="group rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-3 transition hover:border-[var(--primary)] hover:bg-[var(--surface-container)]"
+          >
+            <p className="text-sm font-semibold text-[var(--on-surface)]">
+              {MOTIF_LABELS[key]}
+              </p>
+              <div className="mt-1 flex items-center justify-between gap-3 text-xs text-[var(--on-surface-variant)]">
+              <span title="Frequency only — this does not indicate whether you found, missed, or allowed the tactic.">
+                Detected in {formatRateLabel(value)} of games
+              </span>
+              <span className="font-semibold text-[var(--secondary)] transition group-hover:text-[var(--primary)]">
+                View games →
+              </span>
+            </div>
+          </Link>
+        ))}
+      </div>
+
+      <h3 className="mt-6 text-sm font-bold text-[var(--on-surface)]">
+        Advanced motifs
+      </h3>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {advancedMotifEntries.map(([key, value]) => (
+          <Link
+            key={key}
+            href={`/behavior/motifs/${key}`}
+            className="group rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-3 transition hover:border-[var(--primary)] hover:bg-[var(--surface-container)]"
+          >
+            <p className="text-sm font-semibold text-[var(--on-surface)]">
+              {ADVANCED_MOTIF_LABELS[key]}
+              </p>
+              <div className="mt-1 flex items-center justify-between gap-3 text-xs text-[var(--on-surface-variant)]">
+              <span title="Frequency only — this does not indicate whether you found, missed, or allowed the tactic.">
+                Detected in {formatRateLabel(value)} of games
+              </span>
+              <span className="font-semibold text-[var(--secondary)] transition group-hover:text-[var(--primary)]">
+                View games →
+              </span>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </SectionCard>
+  );
+}
+
 export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
   const {
     tactical_motif_rates: motifs,
@@ -258,25 +386,35 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
   return (
     <div className="space-y-6">
       <p className="text-center text-sm text-[var(--on-surface-variant)]">
-        Based on {model.total_games} stored game{model.total_games === 1 ? "" : "s"} · rule-based
-        heuristics from your moves and Stockfish evals
+        Based on {model.total_games} stored game
+        {model.total_games === 1 ? "" : "s"} · Rule-based analysis of how you
+        approach positions, make decisions, and adapt when winning or losing.
       </p>
 
       <StyleSummaryCard playStyle={playStyle} />
+
+      <PlayStyleSections playStyle={playStyle} />
 
       <SectionCard
         title="Strategic & Conversion Patterns"
         accentClass="text-[var(--primary)]"
       >
         <p className="mb-4 text-sm text-[var(--on-surface-variant)]">
-          Performance-related strategic outcomes. These are separate from neutral style tendencies.
+          Performance-related strategic outcomes. These are separate from
+          neutral style tendencies.
         </p>
         <MetricRow
           label="Development delay rate"
           value={formatRate(s.development_delay_rate)}
         />
-        <MetricRow label="King safety issues" value={formatRate(s.king_safety_issues)} />
-        <MetricRow label="Center control issues" value={formatRate(s.center_control_issues)} />
+        <MetricRow
+          label="King safety issues"
+          value={formatRate(s.king_safety_issues)}
+        />
+        <MetricRow
+          label="Center control issues"
+          value={formatRate(s.center_control_issues)}
+        />
         <MetricRow
           label="Won positions lost rate"
           value={formatRate(c.won_positions_lost_rate)}
@@ -287,58 +425,10 @@ export default function BehaviorDashboard({ model }: BehaviorDashboardProps) {
         />
       </SectionCard>
 
-      <PlayStyleSections playStyle={playStyle} />
-
-      <SectionCard title="Tactical motifs" accentClass="text-[var(--secondary)]">
-        <p className="text-sm text-[var(--on-surface-variant)]">
-          Share of stored games where each engine-backed tactic flag appears at
-          least once.
-        </p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {motifEntries.map(([key, value]) => (
-            <Link
-              key={key}
-              href={`/behavior/motifs/${key}`}
-              className="group rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-3 transition hover:border-[var(--primary)] hover:bg-[var(--surface-container)]"
-            >
-              <p className="text-sm font-semibold text-[var(--on-surface)]">
-                {MOTIF_LABELS[key]}
-              </p>
-              <div className="mt-1 flex items-center justify-between gap-3 text-xs text-[var(--on-surface-variant)]">
-                <span>{formatRateLabel(value)} of games</span>
-                <span className="font-semibold text-[var(--secondary)] transition group-hover:text-[var(--primary)]">
-                  View games →
-                </span>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </SectionCard>
-
-      <SectionCard title="Advanced tactical motifs" accentClass="text-[var(--primary)]">
-        <p className="text-sm text-[var(--on-surface-variant)]">
-          Share of stored games where deeper tactical themes appear at least once.
-        </p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {advancedMotifEntries.map(([key, value]) => (
-            <Link
-              key={key}
-              href={`/behavior/motifs/${key}`}
-              className="group rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-3 transition hover:border-[var(--primary)] hover:bg-[var(--surface-container)]"
-            >
-              <p className="text-sm font-semibold text-[var(--on-surface)]">
-                {ADVANCED_MOTIF_LABELS[key]}
-              </p>
-              <div className="mt-1 flex items-center justify-between gap-3 text-xs text-[var(--on-surface-variant)]">
-                <span>{formatRateLabel(value)} of games</span>
-                <span className="font-semibold text-[var(--secondary)] transition group-hover:text-[var(--primary)]">
-                  View games →
-                </span>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </SectionCard>
+      <TacticalMotifsSection
+        motifEntries={motifEntries}
+        advancedMotifEntries={advancedMotifEntries}
+      />
 
       {/* <SectionCard title="Decision profile" accentClass="text-[var(--primary)]">
         <MetricRow

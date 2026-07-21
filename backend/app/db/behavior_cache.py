@@ -3,11 +3,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import json
 
+from app.db import supabase_store
 from app.db.database import connect, row_to_dict
 from app.db.repository import StoredGame
 from app.models.behavior_schemas import BehaviorModel
 
-BEHAVIOR_CACHE_VERSION = "motif-games-v10-overload"
+BEHAVIOR_CACHE_VERSION = "motif-games-v11-state-evidence"
 
 
 def games_fingerprint(games: list[StoredGame]) -> str:
@@ -19,21 +20,32 @@ def games_fingerprint(games: list[StoredGame]) -> str:
 
 
 def get_cached_behavior(user_id: str, fingerprint: str) -> BehaviorModel | None:
-    with connect() as conn:
-        row = conn.execute(
-            """
-            SELECT games_fingerprint, result_json
-            FROM behavior_cache
-            WHERE user_id = ?
-            """,
-            (user_id.strip(),),
-        ).fetchone()
+    if supabase_store.is_enabled():
+        rows = supabase_store.select(
+            "behavior_cache",
+            f"select=games_fingerprint,result_json&{supabase_store.eq_filter('user_id', user_id.strip())}&limit=1",
+        )
+        row = rows[0] if rows else None
+    else:
+        with connect() as conn:
+            row = conn.execute(
+                """
+                SELECT games_fingerprint, result_json
+                FROM behavior_cache
+                WHERE user_id = ?
+                """,
+                (user_id.strip(),),
+            ).fetchone()
     if row is None:
         return None
-    data = row_to_dict(row)
+    data = row if isinstance(row, dict) else row_to_dict(row)
     if data["games_fingerprint"] != fingerprint:
         return None
-    payload = json.loads(data["result_json"])
+    payload = (
+        data["result_json"]
+        if isinstance(data["result_json"], dict)
+        else json.loads(data["result_json"])
+    )
     decision = payload.setdefault("decision_profile", {})
     decision.setdefault("forcing_move_rate", 0.0)
     payload.setdefault("tactical_motif_interaction_rates", {})
@@ -55,6 +67,20 @@ def get_cached_behavior(user_id: str, fingerprint: str) -> BehaviorModel | None:
     advanced_motif_rates.setdefault("sacrifice", 0.0)
     advanced_motif_rates.setdefault("double_check", 0.0)
     advanced_motif_rates.setdefault("trapped_piece", 0.0)
+    for state in payload.setdefault("play_style", {}).setdefault("game_state_behavior", {}).values():
+        if not isinstance(state, dict):
+            continue
+        for key in (
+            "simplification",
+            "forcing_move",
+            "risk",
+            "initiative",
+            "tactical",
+            "counterplay",
+            "sacrifice",
+            "queen_trade",
+        ):
+            state.setdefault(f"{key}_games_with_evidence", 0)
     return BehaviorModel.model_validate(payload)
 
 
@@ -63,6 +89,19 @@ def save_behavior_cache(
     fingerprint: str,
     model: BehaviorModel,
 ) -> None:
+    if supabase_store.is_enabled():
+        supabase_store.upsert(
+            "behavior_cache",
+            {
+                "user_id": user_id.strip(),
+                "games_fingerprint": fingerprint,
+                "result_json": model.model_dump(),
+                "computed_at": datetime.now(timezone.utc).isoformat(),
+            },
+            "user_id",
+        )
+        return
+
     with connect() as conn:
         conn.execute(
             """

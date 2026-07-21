@@ -83,27 +83,35 @@ class GameStateStyle(BaseModel):
     simplification_rate: float = 0.0
     simplification_choices: int = 0
     simplification_opportunities: int = 0
+    simplification_games_with_evidence: int = 0
     forcing_move_rate: float = 0.0
     forcing_move_choices: int = 0
     forcing_move_opportunities: int = 0
+    forcing_move_games_with_evidence: int = 0
     risk_rate: float = 0.0
     risk_choices: int = 0
     risk_opportunities: int = 0
+    risk_games_with_evidence: int = 0
     initiative_rate: float = 0.0
     initiative_choices: int = 0
     initiative_opportunities: int = 0
+    initiative_games_with_evidence: int = 0
     tactical_rate: float = 0.0
     tactical_choices: int = 0
     tactical_opportunities: int = 0
+    tactical_games_with_evidence: int = 0
     counterplay_rate: float = 0.0
     counterplay_choices: int = 0
     counterplay_opportunities: int = 0
+    counterplay_games_with_evidence: int = 0
     sacrifice_rate: float = 0.0
     sacrifice_choices: int = 0
     sacrifice_opportunities: int = 0
+    sacrifice_games_with_evidence: int = 0
     queen_trade_rate: float = 0.0
     queen_trade_choices: int = 0
     queen_trade_opportunities: int = 0
+    queen_trade_games_with_evidence: int = 0
     confidence: float = 0.0
 
 

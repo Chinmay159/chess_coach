@@ -311,6 +311,10 @@ def _state_rate(agg, key: str, state: str) -> float:
     )
 
 
+def _state_games(agg, key: str, state: str) -> int:
+    return agg.style_game_counts[(key, state, "opportunities")]
+
+
 def _state_opportunities(agg, state: str) -> int:
     keys = ("initiative", "forcing", "risk", "simplification", "tactical", "counterplay")
     return max(agg.style_counts[(key, state, "opportunities")] for key in keys)
@@ -330,27 +334,35 @@ def _game_state_style(agg, state: str) -> GameStateStyle:
         simplification_rate=_state_rate(agg, "simplification", state),
         simplification_choices=agg.style_counts[("simplification", state, "choices")],
         simplification_opportunities=agg.style_counts[("simplification", state, "opportunities")],
+        simplification_games_with_evidence=_state_games(agg, "simplification", state),
         forcing_move_rate=_state_rate(agg, "forcing", state),
         forcing_move_choices=agg.style_counts[("forcing", state, "choices")],
         forcing_move_opportunities=agg.style_counts[("forcing", state, "opportunities")],
+        forcing_move_games_with_evidence=_state_games(agg, "forcing", state),
         risk_rate=_state_rate(agg, "risk", state),
         risk_choices=agg.style_counts[("risk", state, "choices")],
         risk_opportunities=agg.style_counts[("risk", state, "opportunities")],
+        risk_games_with_evidence=_state_games(agg, "risk", state),
         initiative_rate=_state_rate(agg, "initiative", state),
         initiative_choices=agg.style_counts[("initiative", state, "choices")],
         initiative_opportunities=agg.style_counts[("initiative", state, "opportunities")],
+        initiative_games_with_evidence=_state_games(agg, "initiative", state),
         tactical_rate=_state_rate(agg, "tactical", state),
         tactical_choices=agg.style_counts[("tactical", state, "choices")],
         tactical_opportunities=agg.style_counts[("tactical", state, "opportunities")],
+        tactical_games_with_evidence=_state_games(agg, "tactical", state),
         counterplay_rate=_state_rate(agg, "counterplay", state),
         counterplay_choices=agg.style_counts[("counterplay", state, "choices")],
         counterplay_opportunities=agg.style_counts[("counterplay", state, "opportunities")],
+        counterplay_games_with_evidence=_state_games(agg, "counterplay", state),
         sacrifice_rate=_state_rate(agg, "sacrifice", state),
         sacrifice_choices=agg.style_counts[("sacrifice", state, "choices")],
         sacrifice_opportunities=agg.style_counts[("sacrifice", state, "opportunities")],
+        sacrifice_games_with_evidence=_state_games(agg, "sacrifice", state),
         queen_trade_rate=_state_rate(agg, "queen_trade", state),
         queen_trade_choices=agg.style_counts[("queen_trade", state, "choices")],
         queen_trade_opportunities=agg.style_counts[("queen_trade", state, "opportunities")],
+        queen_trade_games_with_evidence=_state_games(agg, "queen_trade", state),
         confidence=_state_confidence(agg, state),
     )
 
