@@ -8,65 +8,19 @@ import ErrorState from "@/components/ErrorState";
 import LoadingState from "@/components/LoadingState";
 import StoredGamesList from "@/components/StoredGamesList";
 import UploadForm from "@/components/UploadForm";
-import { useAuth } from "@/components/AuthProvider";
-import {
-  analyzeBehavior,
-  analyzePgnFile,
-  generatePlayerProfile,
-  getGamesMeta,
-  listAllGames,
-  listRecentGames,
-} from "@/lib/api";
-import { writeCachedView, type ViewCacheMeta } from "@/lib/persistedView";
+import { analyzePgnFile } from "@/lib/api";
 import type { AnalysisResponse, PlayerColor } from "@/types/analysis";
+import type { StoredGameListItem } from "@/types/games";
 
 type ViewState = "idle" | "loading" | "success" | "error";
-const PROFILE_CACHE_PREFIX = "chess-coach:v3:profile";
 
 export default function HomePage() {
-  const { user } = useAuth();
   const [view, setView] = useState<ViewState>("idle");
   const [result, setResult] = useState<AnalysisResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [playerColor, setPlayerColor] = useState<PlayerColor | null>(null);
   const [gamesRefreshKey, setGamesRefreshKey] = useState(0);
-
-  const refreshDerivedViews = useCallback(async () => {
-    const userId = user?.id;
-    if (!userId) {
-      return;
-    }
-
-    const meta = await getGamesMeta();
-    const nextMeta: ViewCacheMeta = {
-      total_games: meta.total_games,
-      latest_game_id: meta.latest_game_id,
-      latest_game_created_at: meta.latest_game_created_at,
-    };
-    const [profile, behavior, recentGames, allGames] = await Promise.all([
-      generatePlayerProfile(),
-      analyzeBehavior(),
-      listRecentGames(),
-      listAllGames(),
-    ]);
-
-    writeCachedView(`${PROFILE_CACHE_PREFIX}:${userId}`, {
-      meta: nextMeta,
-      data: profile,
-    });
-    writeCachedView(`chess-coach:v5:behavior:${userId}`, {
-      meta: nextMeta,
-      data: behavior,
-    });
-    writeCachedView(`chess-coach:v2:games:recent:${userId}`, {
-      meta: nextMeta,
-      data: recentGames.games,
-    });
-    writeCachedView(`chess-coach:v2:games:all:${userId}`, {
-      meta: nextMeta,
-      data: allGames.games,
-    });
-  }, [user?.id]);
+  const [optimisticGame, setOptimisticGame] = useState<StoredGameListItem | null>(null);
 
   const handleAnalyze = useCallback(async (file: File, color: PlayerColor) => {
     setPlayerColor(color);
@@ -77,18 +31,28 @@ export default function HomePage() {
     try {
       const data = await analyzePgnFile(file, color);
       setResult(data);
+      if (data.stored_game_id && data.stored_game_public_id) {
+        setOptimisticGame({
+          id: data.stored_game_id,
+          public_id: data.stored_game_public_id,
+          player_color: color,
+          white: data.summary.white,
+          black: data.summary.black,
+          result: data.summary.result,
+          total_moves: data.summary.total_moves,
+          issue_count: data.issues.length,
+          created_at: new Date().toISOString(),
+        });
+      }
       setView("success");
       setGamesRefreshKey((k) => k + 1);
-      void refreshDerivedViews().catch(() => {
-        // Profile and play-style pages will retry automatically when opened.
-      });
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Unexpected error during analysis.";
       setErrorMessage(message);
       setView("error");
     }
-  }, [refreshDerivedViews]);
+  }, []);
 
   const handleRetry = useCallback(() => {
     setView("idle");
@@ -135,6 +99,7 @@ export default function HomePage() {
           disabled={view === "loading"}
           allGamesHref="/games"
           allGamesLabel="See all games"
+          optimisticGame={optimisticGame}
         />
       </div>
 

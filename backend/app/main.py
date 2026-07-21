@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Dict, Union
 
 from app.api.routes import analyze, behavior, coach, games, profile
 from app.config import settings
@@ -54,7 +55,7 @@ async def health() -> dict[str, str]:
 
 
 @app.get("/health/stockfish")
-async def stockfish_health() -> dict[str, str | bool]:
+async def stockfish_health() -> Dict[str, Union[str, bool]]:
     resolved_path = settings.resolved_stockfish_path
     return {
         "configured_path": settings.stockfish_path,

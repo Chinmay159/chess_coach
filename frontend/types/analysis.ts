@@ -92,6 +92,8 @@ export interface AnalysisResponse {
   issues: MoveIssue[];
   highlights?: MoveHighlight[];
   tactical_events?: TacticalEvent[];
+  stored_game_id?: number | null;
+  stored_game_public_id?: string | null;
   coaching_notes?: string | null;
 }
 

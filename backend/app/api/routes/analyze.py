@@ -82,19 +82,25 @@ async def analyze_pgn(
             detail="Analysis failed. Please try again later.",
         ) from exc
 
-    response = AnalysisResponse(
+    saved = save_game(
+        user_id=user_id,
+        pgn_text=content.decode("utf-8", errors="replace"),
+        player_color=player_color,
+        analysis=AnalysisResponse(
+            summary=summary,
+            issues=issues,
+            highlights=highlights,
+            tactical_events=tactical_events,
+            coaching_notes=None,
+        ),
+    )
+
+    return AnalysisResponse(
         summary=summary,
         issues=issues,
         highlights=highlights,
         tactical_events=tactical_events,
+        stored_game_id=saved.id,
+        stored_game_public_id=saved.public_id,
         coaching_notes=None,
     )
-
-    save_game(
-        user_id=user_id,
-        pgn_text=content.decode("utf-8", errors="replace"),
-        player_color=player_color,
-        analysis=response,
-    )
-
-    return response

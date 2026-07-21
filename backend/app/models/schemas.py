@@ -130,5 +130,7 @@ class AnalysisResponse(BaseModel):
     issues: list[MoveIssue]
     highlights: list[MoveHighlight] = Field(default_factory=list)
     tactical_events: list[TacticalEvent] = Field(default_factory=list)
+    stored_game_id: Optional[int] = None
+    stored_game_public_id: Optional[str] = None
     # Reserved for future natural-language coaching from an LLM.
     coaching_notes: Optional[str] = None

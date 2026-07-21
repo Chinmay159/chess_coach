@@ -17,7 +17,6 @@ from app.db.repository import (
     count_games_for_user,
     list_all_games_for_user,
     list_recent_games_for_user,
-    update_game_summary,
 )
 from app.models.game_schemas import (
     StoredGameDetailResponse,
@@ -28,7 +27,6 @@ from app.models.game_schemas import (
     StoredGamesMotifResponse,
 )
 from app.models.schemas import PlayerColor
-from app.services.stockfish_analyzer import infer_unfinished_game_result
 
 router = APIRouter(prefix="/games", tags=["games"])
 logger = logging.getLogger(__name__)
@@ -112,23 +110,6 @@ def _import_pgn_to_lichess(pgn_text: str) -> str:
     return final_url
 
 
-async def _ensure_inferred_result(game) -> None:
-    if game.summary.result and game.summary.result != "*":
-        return
-    result = await asyncio.to_thread(
-        infer_unfinished_game_result,
-        game.pgn_text,
-        game.player_color,
-    )
-    game.summary.result = result
-    await asyncio.to_thread(
-        update_game_summary,
-        game.id,
-        game.user_id,
-        game.summary,
-    )
-
-
 def _stored_game_list_item(game) -> StoredGameListItem:
     return StoredGameListItem(
         id=game.id,
@@ -164,8 +145,6 @@ async def list_recent_games(
     """Return up to 5 most recent stored games for a user (newest first)."""
     uid = user_id
     stored = list_recent_games_for_user(uid, limit=RECENT_GAMES_LIMIT)
-    for game in stored:
-        await _ensure_inferred_result(game)
     items = [_stored_game_list_item(game) for game in stored]
     return StoredGamesListResponse(user_id=uid, games=items)
 
@@ -177,8 +156,6 @@ async def list_all_games(
     """Return all stored games for a user (newest first)."""
     uid = user_id
     stored = list_all_games_for_user(uid)
-    for game in stored:
-        await _ensure_inferred_result(game)
     items = [_stored_game_list_item(game) for game in stored]
     return StoredGamesAllResponse(user_id=uid, games=items)
 
@@ -195,8 +172,6 @@ async def list_games_by_motif(
     uid = user_id
     stored = list_all_games_for_user(uid)
     matching = [game for game in stored if _game_has_motif(game, motif)]
-    for game in matching:
-        await _ensure_inferred_result(game)
     return StoredGamesMotifResponse(
         user_id=uid,
         motif=motif,
@@ -226,7 +201,6 @@ async def get_stored_game(
     game = get_game_for_user(game_id, user_id)
     if game is None:
         raise HTTPException(status_code=404, detail="Game not found for this user.")
-    await _ensure_inferred_result(game)
 
     return StoredGameDetailResponse(
         id=game.id,

@@ -31,12 +31,18 @@ class StoredGame:
     created_at: str
 
 
+@dataclass(frozen=True)
+class SavedGameReference:
+    id: int
+    public_id: str
+
+
 def save_game(
     user_id: str,
     pgn_text: str,
     player_color: PlayerColor,
     analysis: AnalysisResponse,
-) -> int:
+) -> SavedGameReference:
     public_id = uuid4().hex
     summary_payload = analysis.summary.model_dump()
     issues_payload = [issue.model_dump() for issue in analysis.issues]
@@ -59,7 +65,7 @@ def save_game(
                 "created_at": created_at,
             },
         )
-        return int(row["id"])
+        return SavedGameReference(id=int(row["id"]), public_id=str(row["public_id"]))
 
     summary_json = json.dumps(summary_payload)
     issues_json = json.dumps(issues_payload)
@@ -85,7 +91,7 @@ def save_game(
             ),
         )
         conn.commit()
-        return int(cursor.lastrowid)
+        return SavedGameReference(id=int(cursor.lastrowid), public_id=public_id)
 
 
 def list_games_for_user(user_id: str) -> list[StoredGame]:

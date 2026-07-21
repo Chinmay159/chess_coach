@@ -33,6 +33,7 @@ interface StoredGamesListProps {
   emptyMessage?: string;
   cacheKeySuffix?: string;
   loadGamesOverride?: () => Promise<StoredGameListItem[]>;
+  optimisticGame?: StoredGameListItem | null;
 }
 
 function formatDate(iso: string): string {
@@ -131,6 +132,7 @@ export default function StoredGamesList({
   emptyMessage,
   cacheKeySuffix,
   loadGamesOverride,
+  optimisticGame,
 }: StoredGamesListProps) {
   const { user } = useAuth();
   const [games, setGames] = useState<StoredGameListItem[]>([]);
@@ -153,6 +155,18 @@ export default function StoredGamesList({
   useEffect(() => {
     setPage(1);
   }, [allGames, user?.id]);
+
+  useEffect(() => {
+    if (!optimisticGame || allGames || loadGamesOverride) {
+      return;
+    }
+    setGames((current) => {
+      if (current.some((game) => game.public_id === optimisticGame.public_id)) {
+        return current;
+      }
+      return [optimisticGame, ...current].slice(0, 5);
+    });
+  }, [allGames, loadGamesOverride, optimisticGame]);
 
   const totalPages = allGames ? Math.max(1, Math.ceil(games.length / GAMES_PER_PAGE)) : 1;
   const currentPage = Math.min(page, totalPages);
