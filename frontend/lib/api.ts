@@ -1,5 +1,6 @@
 import type { AnalysisResponse, ApiErrorBody, PlayerColor } from "@/types/analysis";
 import type { BehaviorModel } from "@/types/behavior";
+import type { CoachChatResponse, CoachMessage } from "@/types/coach";
 import type {
   StoredGameDetail,
   StoredGamesAllResponse,
@@ -8,9 +9,12 @@ import type {
   StoredGamesMotifResponse,
 } from "@/types/games";
 import type { PlayerProfile } from "@/types/profile";
+import { readTextStream } from "@/lib/coachStreamReader.mjs";
 import { supabase } from "@/lib/supabase";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const LICHESS_GAME_UNAVAILABLE_MESSAGE =
+  "This game could not be opened on Lichess. Please check that the game link is valid and publicly accessible.";
 
 function formatApiError(body: ApiErrorBody, status: number): string {
   if (typeof body.detail === "string") {
@@ -219,6 +223,15 @@ export async function importStoredGameToLichess(gameId: string): Promise<string>
     } catch {
       // keep generic message
     }
+    if (
+      response.status === 400 ||
+      response.status === 404 ||
+      response.status === 410 ||
+      response.status === 422 ||
+      /Lichess import failed with status (400|404|410|422)/i.test(message)
+    ) {
+      message = LICHESS_GAME_UNAVAILABLE_MESSAGE;
+    }
     throw new Error(message);
   }
 
@@ -242,4 +255,59 @@ export async function deleteStoredGame(gameId: string): Promise<void> {
     }
     throw new Error(message);
   }
+}
+
+export async function sendCoachMessage(
+  message: string,
+  history: CoachMessage[],
+): Promise<CoachChatResponse> {
+  const response = await fetch(`${API_BASE}/coach/chat`, {
+    method: "POST",
+    headers: {
+      ...(await authHeaders()),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ message, history: history.slice(-10) }),
+  });
+
+  if (!response.ok) {
+    let errorMessage = `The AI Coach could not respond (${response.status})`;
+    try {
+      const body = (await response.json()) as ApiErrorBody;
+      errorMessage = formatApiError(body, response.status);
+    } catch {
+      // keep generic message
+    }
+    throw new Error(errorMessage);
+  }
+
+  return (await response.json()) as CoachChatResponse;
+}
+
+export async function streamCoachMessage(
+  message: string,
+  history: CoachMessage[],
+  onChunk: (chunk: string) => void,
+): Promise<void> {
+  const response = await fetch(`${API_BASE}/coach/chat/stream`, {
+    method: "POST",
+    headers: {
+      ...(await authHeaders()),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ message, history: history.slice(-10) }),
+  });
+
+  if (!response.ok) {
+    let errorMessage = `The AI Coach could not respond (${response.status})`;
+    try {
+      const body = (await response.json()) as ApiErrorBody;
+      errorMessage = formatApiError(body, response.status);
+    } catch {
+      // keep generic message
+    }
+    throw new Error(errorMessage);
+  }
+
+  await readTextStream(response, onChunk);
 }

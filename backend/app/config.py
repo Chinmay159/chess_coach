@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     database_path: str = "data/chess_coach.db"
     supabase_url: str = ""
     supabase_anon_key: str = ""
+    gemini_api_key: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

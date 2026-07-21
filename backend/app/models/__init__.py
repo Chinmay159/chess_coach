@@ -5,6 +5,7 @@ from app.models.schemas import (
     MoveHighlight,
     MoveHighlightCategory,
     MoveIssue,
+    TacticalEvent,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "MoveHighlight",
     "MoveHighlightCategory",
     "MoveIssue",
+    "TacticalEvent",
 ]

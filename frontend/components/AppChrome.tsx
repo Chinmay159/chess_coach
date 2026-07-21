@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/AuthProvider";
+import CoachChat from "@/components/CoachChat";
+import { displayNameForUser, googleAvatarUrlForUser } from "@/lib/userProfile";
 
 const navItems = [
   { href: "/", label: "Analyze", icon: "analytics" },
@@ -16,8 +18,10 @@ const navItems = [
 export default function AppChrome({ children }: { children: React.ReactNode }) {
   const { user, signOut } = useAuth();
   const pathname = usePathname();
+  const displayName = displayNameForUser(user);
   const email = user?.email ?? "Signed in";
-  const initial = email.charAt(0).toUpperCase();
+  const avatarUrl = googleAvatarUrlForUser(user);
+  const initial = displayName.charAt(0).toUpperCase();
   const [menuOpen, setMenuOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
 
@@ -175,9 +179,17 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
                   aria-expanded={menuOpen}
                   aria-haspopup="menu"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] text-sm font-bold text-[var(--primary)]">
-                    {initial}
-                  </span>
+                  {avatarUrl ? (
+                    <img
+                      src={avatarUrl}
+                      alt=""
+                      className="h-9 w-9 shrink-0 rounded-full border border-[var(--outline-variant)] object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--outline-variant)] bg-[var(--secondary-container)] text-sm font-bold text-[var(--primary)]">
+                      {initial}
+                    </span>
+                  )}
                   <span className="hidden truncate text-sm font-semibold text-[var(--on-surface)] sm:block">
                     {email}
                   </span>
@@ -217,6 +229,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
 
         {children}
       </div>
+      {user && <CoachChat />}
     </div>
   );
 }

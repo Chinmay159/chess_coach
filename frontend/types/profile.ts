@@ -10,6 +10,34 @@ export interface DailyMetrics {
   total_games: number;
 }
 
+export interface PlayerInsightEvidence {
+  count: number;
+  games_affected: number;
+  total_games: number;
+  total_player_moves: number;
+  severity_cp: number;
+  phase?: GamePhase | null;
+  recent_count: number;
+  earlier_count: number;
+  sample_warning?: string | null;
+}
+
+export interface PlayerInsight {
+  kind: string;
+  category: string;
+  key: string;
+  title: string;
+  pattern: string;
+  evidence: string;
+  interpretation: string;
+  recommendation: string;
+  confidence: number;
+  score: number;
+  trend: "improving" | "worsening" | "stable" | "newly_emerging" | "insufficient_data" | string;
+  maturity?: "established" | "emerging" | string;
+  evidence_details: PlayerInsightEvidence;
+}
+
 export interface PlayerProfile {
   total_games: number;
   spectacular_moves?: number;
@@ -23,6 +51,9 @@ export interface PlayerProfile {
   common_patterns: string[];
   strengths: string[];
   weaknesses: string[];
+  strength_insights?: PlayerInsight[];
+  weakness_insights?: PlayerInsight[];
+  emerging_insights?: PlayerInsight[];
   error_trend: DailyMetrics[];
 }
 

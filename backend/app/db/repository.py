@@ -12,6 +12,7 @@ from app.models.schemas import (
     MoveHighlight,
     MoveIssue,
     PlayerColor,
+    TacticalEvent,
 )
 
 
@@ -25,6 +26,7 @@ class StoredGame:
     summary: GameSummary
     issues: list[MoveIssue]
     highlights: list[MoveHighlight]
+    tactical_events: list[TacticalEvent]
     created_at: str
 
 
@@ -40,12 +42,15 @@ def save_game(
     highlights_json = json.dumps(
         [highlight.model_dump() for highlight in analysis.highlights]
     )
+    tactical_events_json = json.dumps(
+        [event.model_dump() for event in analysis.tactical_events]
+    )
 
     with connect() as conn:
         cursor = conn.execute(
             """
-            INSERT INTO stored_games (public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO stored_games (public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 public_id,
@@ -55,6 +60,7 @@ def save_game(
                 summary_json,
                 issues_json,
                 highlights_json,
+                tactical_events_json,
                 datetime.now(timezone.utc).isoformat(),
             ),
         )
@@ -66,7 +72,7 @@ def list_games_for_user(user_id: str) -> list[StoredGame]:
     with connect() as conn:
         rows = conn.execute(
             """
-            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, created_at
             FROM stored_games
             WHERE user_id = ?
             ORDER BY created_at ASC
@@ -81,7 +87,7 @@ def list_all_games_for_user(user_id: str) -> list[StoredGame]:
     with connect() as conn:
         rows = conn.execute(
             """
-            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, created_at
             FROM stored_games
             WHERE user_id = ?
             ORDER BY created_at DESC, id DESC
@@ -96,7 +102,7 @@ def list_recent_games_for_user(user_id: str, limit: int = 5) -> list[StoredGame]
     with connect() as conn:
         rows = conn.execute(
             """
-            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, created_at
             FROM stored_games
             WHERE user_id = ?
             ORDER BY created_at DESC
@@ -111,7 +117,7 @@ def get_game_for_user(game_id: str, user_id: str) -> StoredGame | None:
     with connect() as conn:
         row = conn.execute(
             """
-            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, created_at
             FROM stored_games
             WHERE public_id = ? AND user_id = ?
             """,
@@ -156,6 +162,16 @@ def _rows_to_stored_games(rows: list) -> list[StoredGame]:
         highlights = [
             MoveHighlight.model_validate(item) for item in highlights_raw
         ]
+        tactical_events_raw = json.loads(data.get("tactical_events_json") or "[]")
+        tactical_events = [
+            TacticalEvent.model_validate(item) for item in tactical_events_raw
+        ]
+        if not tactical_events:
+            tactical_events = [
+                event
+                for issue in issues
+                for event in issue.tactical_events
+            ]
         games.append(
             StoredGame(
                 id=data["id"],
@@ -166,6 +182,7 @@ def _rows_to_stored_games(rows: list) -> list[StoredGame]:
                 summary=summary,
                 issues=issues,
                 highlights=highlights,
+                tactical_events=tactical_events,
                 created_at=data["created_at"],
             )
         )
@@ -185,7 +202,7 @@ def latest_game_for_user(user_id: str) -> StoredGame | None:
     with connect() as conn:
         row = conn.execute(
             """
-            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, created_at
             FROM stored_games
             WHERE user_id = ?
             ORDER BY created_at DESC, id DESC

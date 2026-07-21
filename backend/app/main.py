@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from contextlib import asynccontextmanager
 
-from app.api.routes import analyze, behavior, games, profile
+from app.api.routes import analyze, behavior, coach, games, profile
 from app.config import settings
 from app.db.database import init_db
 
@@ -34,6 +34,7 @@ app.include_router(analyze.router, tags=["analysis"])
 app.include_router(games.router)
 app.include_router(profile.router)
 app.include_router(behavior.router)
+app.include_router(coach.router)
 
 
 @app.get("/health")

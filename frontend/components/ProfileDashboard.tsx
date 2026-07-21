@@ -1,11 +1,7 @@
 "use client";
 
-import { useState } from "react";
-
-import type { PlayerProfile } from "@/types/profile";
+import type { PlayerInsight, PlayerProfile } from "@/types/profile";
 import ErrorTrendChart from "@/components/ErrorTrendChart";
-
-const PROFILE_LIST_PREVIEW_LIMIT = 5;
 
 interface ProfileDashboardProps {
   profile: PlayerProfile;
@@ -31,54 +27,86 @@ function StatCard({
   );
 }
 
-function ListCard({
+function formatTrend(trend: string): string {
+  return trend
+    .split("_")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function InsightCard({
+  insight,
+  tone,
+}: {
+  insight: PlayerInsight;
+  tone: "strength" | "weakness" | "emerging";
+}) {
+  const borderClass =
+    tone === "strength"
+      ? "border-[var(--win-sage)]"
+      : tone === "emerging"
+        ? "border-[var(--outline-variant)]"
+        : "border-[var(--blunder-red)]";
+  const accentClass =
+    tone === "strength" || tone === "emerging" ? "text-[var(--primary)]" : "text-[var(--blunder-red)]";
+  const showTrend = tone !== "emerging" && insight.trend !== "insufficient_data";
+
+  return (
+    <article className={`rounded-xl border ${borderClass} bg-[var(--surface-container-lowest)] px-4 py-3`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className={`text-sm font-bold ${accentClass}`}>{insight.title}</h4>
+        {showTrend && (
+          <span className="rounded-full border border-[var(--outline-variant)] bg-[var(--surface-container)] px-2 py-0.5 text-[11px] font-semibold text-[var(--on-surface-variant)]">
+            {formatTrend(insight.trend)}
+          </span>
+        )}
+      </div>
+      <p className="mt-2 text-sm font-semibold text-[var(--on-surface)]">{insight.pattern}</p>
+      <p className="mt-2 text-sm text-[var(--on-surface-variant)]">
+        <span className="font-semibold text-[var(--on-surface)]">Evidence: </span>
+        {insight.evidence}
+      </p>
+      <p className="mt-2 text-sm text-[var(--on-surface-variant)]">
+        <span className="font-semibold text-[var(--on-surface)]">Interpretation: </span>
+        {insight.interpretation}
+      </p>
+      <p className="mt-2 text-sm text-[var(--on-surface)]">
+        <span className="font-semibold">Work on: </span>
+        {insight.recommendation}
+      </p>
+      {insight.evidence_details.sample_warning && (
+        <p className="mt-2 text-xs text-[var(--on-surface-variant)]">
+          {insight.evidence_details.sample_warning}
+        </p>
+      )}
+    </article>
+  );
+}
+
+function InsightListCard({
   title,
-  items,
+  insights,
   emptyMessage,
   accentClass,
-  expandable = false,
+  tone,
 }: {
   title: string;
-  items: string[];
+  insights: PlayerInsight[];
   emptyMessage: string;
   accentClass: string;
-  expandable?: boolean;
+  tone: "strength" | "weakness";
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const shouldCollapse = expandable && items.length > PROFILE_LIST_PREVIEW_LIMIT;
-  const visibleItems = shouldCollapse && !expanded
-    ? items.slice(0, PROFILE_LIST_PREVIEW_LIMIT)
-    : items;
-
   return (
     <div className="premium-panel rounded-2xl p-6">
       <h3 className={`text-lg font-semibold ${accentClass}`}>{title}</h3>
-      {items.length === 0 ? (
-        <p className="mt-3 text-sm text-[var(--on-surface-variant)]">{emptyMessage}</p>
-      ) : (
-        <ul className="mt-4 space-y-2">
-          {visibleItems.map((item) => (
-            <li
-              key={item}
-              className="rounded-xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-3 text-sm text-[var(--on-surface)]"
-            >
-              {item}
-            </li>
+      {insights.length > 0 ? (
+        <div className="mt-4 space-y-3">
+          {insights.map((insight) => (
+            <InsightCard key={insight.key} insight={insight} tone={tone} />
           ))}
-        </ul>
-      )}
-      {shouldCollapse && (
-        <button
-          type="button"
-          onClick={() => setExpanded((current) => !current)}
-          className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-4 py-2 text-sm font-semibold text-[var(--primary)] transition hover:bg-[var(--surface-container)]"
-          aria-expanded={expanded}
-        >
-          {expanded ? `Show fewer ${title.toLowerCase()}` : `See all ${title.toLowerCase()}`}
-          <span className="material-symbols-outlined text-[18px]">
-            {expanded ? "expand_less" : "expand_more"}
-          </span>
-        </button>
+        </div>
+      ) : (
+        <p className="mt-3 text-sm text-[var(--on-surface-variant)]">{emptyMessage}</p>
       )}
     </div>
   );
@@ -125,6 +153,9 @@ export default function ProfileDashboard({ profile }: ProfileDashboardProps) {
   const winRate = formatRate(profile.win_rate ?? 0);
   const mostCommonMistake =
     profile.most_common_mistake ?? (profile.total_games > 0 ? "Recalculating" : "Not enough data");
+  const strengthInsights = profile.strength_insights ?? [];
+  const weaknessInsights = profile.weakness_insights ?? [];
+  const emergingInsights = profile.emerging_insights ?? [];
 
   return (
     <div className="space-y-8">
@@ -198,21 +229,32 @@ export default function ProfileDashboard({ profile }: ProfileDashboardProps) {
       </section>
 
       <section className="grid gap-6 lg:grid-cols-2">
-        <ListCard
+        <InsightListCard
           title="Strengths"
-          items={profile.strengths}
-          emptyMessage="No strengths identified yet."
+          insights={strengthInsights}
+          emptyMessage="No evidence-backed strengths yet."
           accentClass="text-[var(--primary)]"
-          expandable
+          tone="strength"
         />
-        <ListCard
+        <InsightListCard
           title="Weaknesses"
-          items={profile.weaknesses}
-          emptyMessage="No weaknesses identified yet."
+          insights={weaknessInsights}
+          emptyMessage="No evidence-backed weaknesses yet."
           accentClass="text-[var(--blunder-red)]"
-          expandable
+          tone="weakness"
         />
       </section>
+
+      {emergingInsights.length > 0 && (
+        <section className="premium-panel rounded-2xl p-6">
+          <h3 className="text-lg font-semibold text-[var(--primary)]">Emerging Patterns</h3>
+          <div className="mt-4 grid gap-3 lg:grid-cols-2">
+            {emergingInsights.map((insight) => (
+              <InsightCard key={insight.key} insight={insight} tone="emerging" />
+            ))}
+          </div>
+        </section>
+      )}
 
       <ErrorTrendChart trend={profile.error_trend} />
     </div>

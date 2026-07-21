@@ -25,6 +25,56 @@ class MoveHighlightCategory(str, Enum):
     SPECTACULAR = "spectacular"
 
 
+class TacticalConsequence(BaseModel):
+    """Objective consequence that made a tactical candidate worth surfacing."""
+
+    material_swing_cp: Optional[int] = None
+    evaluation_swing_cp: Optional[int] = None
+    eval_after_move_cp: Optional[int] = None
+    forced_mate: bool = False
+    wins_piece: bool = False
+    creates_major_threat: bool = False
+
+
+class TacticalEvidence(BaseModel):
+    """Evidence used to validate or explain a tactical event."""
+
+    best_move: Optional[str] = None
+    engine_line: list[str] = Field(default_factory=list)
+    validation_line: list[str] = Field(default_factory=list)
+    deterministic_reasons: list[str] = Field(default_factory=list)
+
+
+class TacticalRelevance(BaseModel):
+    """Separates detection certainty from player-facing usefulness."""
+
+    confidence: float = Field(ge=0.0, le=1.0)
+    importance: float = Field(ge=0.0, le=1.0)
+    coaching_relevance: float = Field(ge=0.0, le=1.0)
+    is_primary_idea: bool = False
+
+
+class TacticalEvent(BaseModel):
+    """Normalized tactical motif event for game review and future player modeling."""
+
+    motif: str
+    player_interaction: str
+    legacy_tag: Optional[str] = None
+    move: str
+    move_number: int
+    ply: int
+    color: str
+    position_before: str
+    position_after: str
+    involved_squares: list[str] = Field(default_factory=list)
+    involved_pieces: list[str] = Field(default_factory=list)
+    consequence: TacticalConsequence = Field(default_factory=TacticalConsequence)
+    evidence: TacticalEvidence = Field(default_factory=TacticalEvidence)
+    relevance: TacticalRelevance
+    note: Optional[str] = None
+    supporting_motifs: list[str] = Field(default_factory=list)
+
+
 class MoveIssue(BaseModel):
     """One move that lost more evaluation than our thresholds allow."""
 
@@ -42,6 +92,7 @@ class MoveIssue(BaseModel):
     missed_mate: bool = Field(default=False, description="Whether the move missed a forced mate.")
     note: Optional[str] = Field(default=None, description="Plain-language explanation for special cases.")
     notes: list[str] = Field(default_factory=list, description="All plain-language explanations for tactical tags on this move.")
+    tactical_events: list[TacticalEvent] = Field(default_factory=list, description="Structured tactical events related to this mistake.")
 
 
 class MoveHighlight(BaseModel):
@@ -78,5 +129,6 @@ class AnalysisResponse(BaseModel):
     summary: GameSummary
     issues: list[MoveIssue]
     highlights: list[MoveHighlight] = Field(default_factory=list)
+    tactical_events: list[TacticalEvent] = Field(default_factory=list)
     # Reserved for future natural-language coaching from an LLM.
     coaching_notes: Optional[str] = None

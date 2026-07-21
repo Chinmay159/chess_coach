@@ -4,7 +4,10 @@ import type {
   MoveHighlight,
   MoveIssue,
   PlayerColor,
+  TacticalEvent,
 } from "@/types/analysis";
+import { buildAnalysisReviewItems, tacticalEventKey } from "@/lib/analysisReviewItems.mjs";
+import { combinedExplanation } from "@/lib/tacticalExplanations.mjs";
 
 interface AnalysisResultsProps {
   data: AnalysisResponse;
@@ -48,6 +51,11 @@ function highlightMoveLabel(highlight: MoveHighlight): string {
   return `${highlight.move_number}${suffix}`;
 }
 
+function eventMoveLabel(event: TacticalEvent): string {
+  const suffix = event.color === "white" ? "" : "...";
+  return `${event.move_number}${suffix}`;
+}
+
 function tacticLabel(tag: string): string {
   if (tag === "checkmate") {
     return "Checkmate";
@@ -85,10 +93,17 @@ function tacticLabel(tag: string): string {
   if (tag === "interference") {
     return "Interference";
   }
+  if (tag === "overload") {
+    return "Overload";
+  }
   return tag
     .split("_")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
+}
+
+function foundTacticsLabel(events: TacticalEvent[]): string {
+  return `Found ${events.map((event) => tacticLabel(event.legacy_tag ?? event.motif)).join(" + ")}`;
 }
 
 const TACTIC_NOTE_KEYWORDS: Record<string, string[]> = {
@@ -108,6 +123,7 @@ const TACTIC_NOTE_KEYWORDS: Record<string, string[]> = {
   skewer: ["skewer"],
   trapped_piece: ["trapped piece", "trapped"],
   interference: ["interference", "blocked", "line of defense"],
+  overload: ["overload", "defend both", "protected"],
 };
 
 function fallbackTacticNote(tag: string): string | null {
@@ -159,6 +175,9 @@ function fallbackTacticNote(tag: string): string | null {
   if (tag === "interference") {
     return "An interference tactic was involved: a piece could block a defender's line of sight, cutting off protection from a valuable piece or square.";
   }
+  if (tag === "overload") {
+    return "An overload tactic was involved: one defender had too many important jobs, so a forcing move made it lose one of them.";
+  }
   return null;
 }
 
@@ -168,10 +187,20 @@ function noteMatchesTag(note: string, tag: string): boolean {
   return keywords.some((keyword) => normalizedNote.includes(keyword));
 }
 
-function issueNotes(issue: MoveIssue, tacticalTags: string[]): string[] {
+function issueNotes(
+  issue: MoveIssue,
+  tacticalTags: string[],
+  tacticalEvents: TacticalEvent[] = [],
+): string[] {
   const tags = Array.from(new Set(tacticalTags));
   const notes = issue.notes?.length ? [...issue.notes] : issue.note ? [issue.note] : [];
   const coveredTags = new Set<string>();
+
+  tacticalEvents.forEach((event) => {
+    if (event.note && !notes.includes(event.note)) {
+      notes.push(event.note);
+    }
+  });
 
   notes.forEach((note) => {
     tags.forEach((tag) => {
@@ -250,10 +279,80 @@ function HighlightCard({
   );
 }
 
-function IssueCard({ issue, playerColor }: { issue: MoveIssue; playerColor: PlayerColor }) {
+function TacticalEventCard({
+  events,
+  playerColor,
+}: {
+  events: TacticalEvent[];
+  playerColor: PlayerColor;
+}) {
+  const primary = events[0];
+  const motifs = Array.from(
+    new Set(events.flatMap((event) => [event.legacy_tag ?? event.motif, ...(event.supporting_motifs ?? [])])),
+  );
+  const evalAfter = events.find((event) => event.consequence.eval_after_move_cp != null)?.consequence
+    .eval_after_move_cp;
+
+  return (
+    <article className="rounded-2xl border border-[var(--primary)] bg-[var(--surface-container-lowest)] p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="font-mono text-sm text-[var(--on-surface-variant)]">
+            Move {eventMoveLabel(primary)}
+          </span>
+          <span className="rounded-full border border-[var(--primary)] bg-[var(--secondary-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--primary)] ring-1 ring-inset ring-[var(--outline-variant)]">
+            {foundTacticsLabel(events)}
+          </span>
+          {motifs.slice(1).map((motif) => (
+            <span
+              key={motif}
+              className="rounded-full border border-[var(--outline-variant)] bg-[var(--surface-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--on-surface-variant)]"
+            >
+              {tacticLabel(motif)}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+        <div>
+          <dt className="text-[var(--on-surface-variant)]">You played</dt>
+          <dd className="font-mono font-semibold text-[var(--on-surface)]">{primary.move}</dd>
+        </div>
+        {evalAfter != null && (
+          <div>
+            <dt className="text-[var(--on-surface-variant)]">Evaluation after move</dt>
+            <dd className="font-mono font-semibold text-[var(--primary)]">
+              {formatCp(evalAfter, playerColor)}
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      <p className="mt-4 rounded-xl border border-[var(--primary)] bg-[var(--surface-container)] px-4 py-3 text-sm font-medium text-[var(--on-surface)]">
+        {combinedExplanation(events)}
+      </p>
+    </article>
+  );
+}
+
+function IssueCard({
+  issue,
+  playerColor,
+  tacticalEvents = [],
+}: {
+  issue: MoveIssue;
+  playerColor: PlayerColor;
+  tacticalEvents?: TacticalEvent[];
+}) {
   const style = CATEGORY_STYLES[issue.category];
-  const tacticalTags = issue.tactical_tags ?? [];
-  const notes = issueNotes(issue, tacticalTags);
+  const tacticalTags = Array.from(
+    new Set([
+      ...(issue.tactical_tags ?? []),
+      ...tacticalEvents.map((event) => event.legacy_tag ?? event.motif),
+    ]),
+  );
+  const notes = issueNotes(issue, tacticalTags, tacticalEvents);
 
   return (
     <article
@@ -322,6 +421,11 @@ function IssueCard({ issue, playerColor }: { issue: MoveIssue; playerColor: Play
 export default function AnalysisResults({ data, playerColor }: AnalysisResultsProps) {
   const { summary, issues } = data;
   const highlights = data.highlights ?? [];
+  const tacticalEvents = data.tactical_events ?? [];
+  const { foundEvents, issueEventsByPly, reviewItems } = buildAnalysisReviewItems({
+    issues,
+    tacticalEvents,
+  });
   const colorLabel = playerColor === "white" ? "White" : "Black";
   const counts = issues.reduce(
     (acc, issue) => {
@@ -354,6 +458,11 @@ export default function AnalysisResults({ data, playerColor }: AnalysisResultsPr
               {highlights.length} spectacular
             </span>
           )}
+          {foundEvents.length > 0 && (
+            <span className="font-medium text-[var(--primary)]">
+              {foundEvents.length} found tactics
+            </span>
+          )}
           <span className="font-medium text-[var(--secondary)]">{counts.inaccuracy} inaccuracies</span>
           <span className="font-medium text-[var(--secondary)]">{counts.mistake} mistakes</span>
           <span className="font-medium text-[var(--blunder-red)]">{counts.blunder} blunders</span>
@@ -375,15 +484,29 @@ export default function AnalysisResults({ data, playerColor }: AnalysisResultsPr
         </section>
       )}
 
-      {issues.length === 0 ? (
+      {reviewItems.length === 0 ? (
         <p className="rounded-2xl border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-6 py-8 text-center text-[var(--on-surface)] shadow-sm">
-          No inaccuracies, mistakes, or blunders for {colorLabel} at the current depth.
+          No inaccuracies, mistakes, blunders, or notable tactics for {colorLabel} at the current depth.
         </p>
       ) : (
         <ul className="space-y-3">
-          {issues.map((issue) => (
-            <li key={`${issue.ply}-${issue.player_move}`}>
-              <IssueCard issue={issue} playerColor={playerColor} />
+          {reviewItems.map((item) => (
+            <li
+              key={
+                item.kind === "issue"
+                  ? `issue-${item.issue.ply}-${item.issue.player_move}`
+                  : `found-${item.ply}-${item.events.map(tacticalEventKey).join("|")}`
+              }
+            >
+              {item.kind === "issue" ? (
+                <IssueCard
+                  issue={item.issue}
+                  playerColor={playerColor}
+                  tacticalEvents={issueEventsByPly.get(item.issue.ply)}
+                />
+              ) : (
+                <TacticalEventCard events={item.events} playerColor={playerColor} />
+              )}
             </li>
           ))}
         </ul>
