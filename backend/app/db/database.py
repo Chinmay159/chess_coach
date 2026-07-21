@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS stored_games (
     issues_json TEXT NOT NULL,
     highlights_json TEXT NOT NULL DEFAULT '[]',
     tactical_events_json TEXT NOT NULL DEFAULT '[]',
+    behavior_signals_json TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -77,6 +78,8 @@ def init_db() -> None:
             conn.execute(
                 "ALTER TABLE stored_games ADD COLUMN tactical_events_json TEXT NOT NULL DEFAULT '[]'"
             )
+        if "behavior_signals_json" not in columns:
+            conn.execute("ALTER TABLE stored_games ADD COLUMN behavior_signals_json TEXT")
         conn.commit()
 
 

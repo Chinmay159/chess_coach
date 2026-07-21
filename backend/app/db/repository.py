@@ -29,6 +29,7 @@ class StoredGame:
     highlights: list[MoveHighlight]
     tactical_events: list[TacticalEvent]
     created_at: str
+    behavior_signals: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ def save_game(
                 "issues_json": issues_payload,
                 "highlights_json": highlights_payload,
                 "tactical_events_json": tactical_events_payload,
+                "behavior_signals_json": None,
                 "created_at": created_at,
             },
         )
@@ -75,8 +77,8 @@ def save_game(
     with connect() as conn:
         cursor = conn.execute(
             """
-            INSERT INTO stored_games (public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO stored_games (public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, behavior_signals_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 public_id,
@@ -87,6 +89,7 @@ def save_game(
                 issues_json,
                 highlights_json,
                 tactical_events_json,
+                None,
                 created_at,
             ),
         )
@@ -105,7 +108,7 @@ def list_games_for_user(user_id: str) -> list[StoredGame]:
     with connect() as conn:
         rows = conn.execute(
             """
-            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, behavior_signals_json, created_at
             FROM stored_games
             WHERE user_id = ?
             ORDER BY created_at ASC
@@ -127,7 +130,7 @@ def list_all_games_for_user(user_id: str) -> list[StoredGame]:
     with connect() as conn:
         rows = conn.execute(
             """
-            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, behavior_signals_json, created_at
             FROM stored_games
             WHERE user_id = ?
             ORDER BY created_at DESC, id DESC
@@ -149,7 +152,7 @@ def list_recent_games_for_user(user_id: str, limit: int = 5) -> list[StoredGame]
     with connect() as conn:
         rows = conn.execute(
             """
-            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, behavior_signals_json, created_at
             FROM stored_games
             WHERE user_id = ?
             ORDER BY created_at DESC
@@ -176,7 +179,7 @@ def get_game_for_user(game_id: str, user_id: str) -> StoredGame | None:
     with connect() as conn:
         row = conn.execute(
             """
-            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, behavior_signals_json, created_at
             FROM stored_games
             WHERE public_id = ? AND user_id = ?
             """,
@@ -253,6 +256,7 @@ def _rows_to_stored_games(rows: list) -> list[StoredGame]:
                 for issue in issues
                 for event in issue.tactical_events
             ]
+        behavior_signals = _json_value(data.get("behavior_signals_json"), None)
         games.append(
             StoredGame(
                 id=data["id"],
@@ -265,6 +269,7 @@ def _rows_to_stored_games(rows: list) -> list[StoredGame]:
                 highlights=highlights,
                 tactical_events=tactical_events,
                 created_at=data["created_at"],
+                behavior_signals=behavior_signals,
             )
         )
     return games
@@ -297,7 +302,7 @@ def latest_game_for_user(user_id: str) -> StoredGame | None:
     with connect() as conn:
         row = conn.execute(
             """
-            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, created_at
+            SELECT id, public_id, user_id, pgn_text, player_color, summary_json, issues_json, highlights_json, tactical_events_json, behavior_signals_json, created_at
             FROM stored_games
             WHERE user_id = ?
             ORDER BY created_at DESC, id DESC
@@ -308,6 +313,27 @@ def latest_game_for_user(user_id: str) -> StoredGame | None:
     if row is None:
         return None
     return _rows_to_stored_games([row])[0]
+
+
+def save_game_behavior_signals(game_id: int, user_id: str, behavior_signals: dict) -> None:
+    if supabase_store.is_enabled():
+        supabase_store.update(
+            "stored_games",
+            f"id=eq.{game_id}&{supabase_store.eq_filter('user_id', user_id.strip())}",
+            {"behavior_signals_json": behavior_signals},
+        )
+        return
+
+    with connect() as conn:
+        conn.execute(
+            """
+            UPDATE stored_games
+            SET behavior_signals_json = ?
+            WHERE id = ? AND user_id = ?
+            """,
+            (json.dumps(behavior_signals), game_id, user_id.strip()),
+        )
+        conn.commit()
 
 
 def _json_value(value, default):

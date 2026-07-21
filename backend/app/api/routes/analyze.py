@@ -8,8 +8,9 @@ import chess.engine
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.api.auth import get_current_user_id
-from app.db.repository import save_game
+from app.db.repository import StoredGame, save_game, save_game_behavior_signals
 from app.models.schemas import AnalysisResponse, PlayerColor
+from app.services.behavior_scanner import behavior_signals_to_json, scan_game
 from app.services.perf import perf_context, perf_span
 from app.services.stockfish_analyzer import analyze_pgn_file
 
@@ -92,18 +93,42 @@ async def analyze_pgn(
                 detail="Analysis failed. Please try again later.",
             ) from exc
 
+        analysis_response = AnalysisResponse(
+            summary=summary,
+            issues=issues,
+            highlights=highlights,
+            tactical_events=tactical_events,
+            coaching_notes=None,
+        )
+
         with perf_span("analysis.persist_game", issues=len(issues), highlights=len(highlights)):
             saved = save_game(
                 user_id=user_id,
                 pgn_text=content.decode("utf-8", errors="replace"),
                 player_color=player_color,
-                analysis=AnalysisResponse(
+                analysis=analysis_response,
+            )
+        with perf_span("analysis.behavior_scan_game", game_id=saved.id):
+            behavior_signals = scan_game(
+                StoredGame(
+                    id=saved.id,
+                    public_id=saved.public_id,
+                    user_id=user_id.strip(),
+                    pgn_text=content.decode("utf-8", errors="replace"),
+                    player_color=player_color.value,
                     summary=summary,
                     issues=issues,
                     highlights=highlights,
                     tactical_events=tactical_events,
-                    coaching_notes=None,
-                ),
+                    behavior_signals=None,
+                    created_at="",
+                )
+            )
+        with perf_span("analysis.persist_behavior_signals", game_id=saved.id):
+            save_game_behavior_signals(
+                saved.id,
+                user_id,
+                behavior_signals_to_json(behavior_signals),
             )
 
         return AnalysisResponse(
