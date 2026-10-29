@@ -1,6 +1,10 @@
 # Chess Coach
 
-AI-ready chess coaching MVP: upload a PGN, get Stockfish-backed feedback on inaccuracies, mistakes, and blunders.
+SecondMove is a personalized chess coaching app: sign in, paste or upload a PGN, and get Stockfish-backed feedback on your inaccuracies, mistakes, blunders, spectacular moves, and tactical patterns. Every analysis is saved to your account and contributes to your player profile, play-style model, and AI coach context.
+
+## SecondMove Link
+
+https://secondmove.pages.dev/
 
 ## SecondMove Link
 
@@ -10,42 +14,41 @@ https://secondmove.pages.dev/
 
 ```
 chess-coach/
-├── README.md                 # This file
+├── README.md                     # This file
 ├── sample-games/
-│   └── example.pgn           # Sample PGN for local testing
-├── backend/                  # Python FastAPI + Stockfish
+│   └── example.pgn               # Sample PGN for local testing
+├── backend/                      # Python FastAPI API
 │   ├── .env.example
 │   ├── requirements.txt
+│   ├── scripts/
+│   │   └── migrate_sqlite_to_supabase.py
+│   ├── supabase/migrations/       # Supabase schema migrations
+│   ├── tests/
 │   └── app/
-│       ├── main.py           # FastAPI app + CORS
-│       ├── config.py         # Environment settings
-│       ├── api/routes/
-│       │   └── analyze.py    # POST /analyze
-│       ├── models/
-│       │   └── schemas.py    # Pydantic response models
-│       └── services/
-│           ├── pgn_parser.py
-│           └── stockfish_analyzer.py
-└── frontend/                 # Next.js 14 + TypeScript + Tailwind
+│       ├── main.py               # FastAPI app, routes, CORS, and health checks
+│       ├── config.py             # Environment settings
+│       ├── api/
+│       │   ├── auth.py           # Supabase bearer-token validation
+│       │   └── routes/           # Analysis, games, profile, behavior, and coach APIs
+│       ├── db/                   # SQLite/Supabase persistence and behavior cache
+│       ├── models/               # Pydantic API models
+│       └── services/             # PGN, Stockfish, tactics, profiles, behavior, and Gemini
+└── frontend/                     # Next.js 16 + React 19 + TypeScript + Tailwind
     ├── .env.example
-    ├── app/
-    │   ├── layout.tsx
-    │   ├── page.tsx
-    │   └── globals.css
-    ├── components/
-    │   ├── UploadForm.tsx
-    │   ├── AnalysisResults.tsx
-    │   ├── LoadingState.tsx
-    │   └── ErrorState.tsx
-    ├── lib/api.ts
-    └── types/analysis.ts
+    ├── app/                       # Analyze, games, profile, and play-style pages
+    ├── components/                # Auth, upload, results, dashboards, and coach chat
+    ├── lib/                       # API, Supabase, and display helpers
+    ├── tests/
+    └── types/                     # Frontend API types
 ```
 
 ## Prerequisites
 
-- **Node.js** 18+ and npm
+- **Node.js** 20.9+ and npm
 - **Python** 3.10+
 - **Stockfish** installed locally
+- A **Supabase** project for authentication
+- Optional: a **Gemini API key** for the AI coach
 
 ### Install Stockfish
 
@@ -60,7 +63,7 @@ which stockfish   # often /opt/homebrew/bin/stockfish
 
 ```bash
 sudo apt update && sudo apt install stockfish
-which stockfish   # often /usr/bin/stockfish
+which stockfish   # often /usr/games/stockfish
 ```
 
 ## Backend setup
@@ -77,7 +80,7 @@ pip install -r requirements.txt
 
 # Configure environment
 cp .env.example .env
-# Edit .env — set STOCKFISH_PATH to the output of `which stockfish`
+# Edit .env with your Stockfish path and Supabase project credentials
 
 # Run the API (from the backend/ directory)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
@@ -85,15 +88,22 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 API docs: [http://localhost:8000/docs](http://localhost:8000/docs)
 
-Health check: [http://localhost:8000/health](http://localhost:8000/health)
+Health checks: [http://localhost:8000/health](http://localhost:8000/health) and [http://localhost:8000/health/stockfish](http://localhost:8000/health/stockfish)
+
+Supabase Auth is always used to identify users. By default, analyzed games and cached behavior models are stored in `backend/data/chess_coach.db`. If both `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set, the backend uses the Supabase `stored_games` and `behavior_cache` tables instead. Keep the service-role key on the backend only.
 
 ### Backend environment variables
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `STOCKFISH_PATH` | Path to Stockfish binary | `/opt/homebrew/bin/stockfish` |
-| `STOCKFISH_DEPTH` | Search depth per position | `15` |
-| `CORS_ORIGINS` | Allowed frontend origins (comma-separated) | `http://localhost:3000` |
+| `STOCKFISH_PATH` | Path to the Stockfish binary; common install locations are also auto-detected | `/opt/homebrew/bin/stockfish` |
+| `STOCKFISH_DEPTH` | Search depth for each analyzed player move | `15` |
+| `CORS_ORIGINS` | Allowed frontend origins (comma-separated) | `http://localhost:3000,http://127.0.0.1:3000` |
+| `DATABASE_PATH` | SQLite database path, relative to `backend/` unless absolute | `data/chess_coach.db` |
+| `SUPABASE_URL` | Supabase project URL used for Auth and optional database storage | `https://your-project.supabase.co` |
+| `SUPABASE_ANON_KEY` | Supabase publishable/anon key used to validate access tokens | `your-anon-key` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Optional server-only key that enables Supabase database storage | `your-service-role-key` |
+| `GEMINI_API_KEY` | Google Gemini API key used by coach chat | `your-gemini-key` |
 
 ## Frontend setup
 
@@ -105,31 +115,55 @@ cd frontend
 npm install
 
 cp .env.example .env.local
-# Default NEXT_PUBLIC_API_URL=http://localhost:8000 is fine for local dev
+# Edit .env.local with the local API URL and your Supabase browser credentials
 
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), upload `sample-games/example.pgn`, and click **Analyze game**.
+Open [http://localhost:3000](http://localhost:3000), create an account or sign in, choose the color you played, and paste a PGN or upload `sample-games/example.pgn`. After analysis, the game appears in **My Games** and contributes to **Profile**, **Play Style**, and the coach chat.
+
+The auth screen supports email/password and Google OAuth. Google sign-in must also be enabled and configured in the Supabase project.
 
 ### Frontend environment variables
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `NEXT_PUBLIC_API_URL` | FastAPI base URL (no trailing slash) | `http://localhost:8000` |
+| `NEXT_PUBLIC_API_URL` | FastAPI base URL; may be a comma-separated local and deployed URL | `http://127.0.0.1:8000` |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL used by browser auth | `https://your-project.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable/anon key used by browser auth | `your-anon-key` |
 
 ## REST API
+
+All analysis, game, profile, behavior, and coach routes require `Authorization: Bearer <Supabase access token>`.
+
+| Method | Route | Purpose |
+|--------|-------|---------|
+| `POST` | `/analyze` | Analyze and save a PGN for the selected player color |
+| `GET` | `/games` | List the five most recent saved games |
+| `GET` | `/games/all` | List all saved games |
+| `GET` | `/games/motifs/{motif}` | List saved games containing a supported tactical motif |
+| `GET` | `/games/meta` | Return the saved-game count and latest game metadata |
+| `GET` | `/games/{game_id}` | Return one saved analysis by public game ID |
+| `POST` | `/games/{game_id}/lichess` | Import a saved PGN into Lichess and return its URL |
+| `DELETE` | `/games/{game_id}` | Delete a saved game |
+| `POST` | `/profile/analyze` | Aggregate saved games into the player profile |
+| `POST` | `/behavior/analyze` | Build or load the cached behavior and play-style model |
+| `POST` | `/coach/chat` | Generate a complete Gemini coach reply |
+| `POST` | `/coach/chat/stream` | Stream a Gemini coach reply as server-sent events |
 
 ### `POST /analyze`
 
 - **Content-Type:** `multipart/form-data`
-- **Field:** `file` — `.pgn` file
+- **Fields:** `file` — a single-game `.pgn` under 2 MB; `player_color` — `white` or `black`
+- Only moves made by `player_color` are evaluated and reported.
 
 **Example (curl):**
 
 ```bash
 curl -X POST http://localhost:8000/analyze \
-  -F "file=@../sample-games/example.pgn"
+  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+  -F "file=@../sample-games/example.pgn" \
+  -F "player_color=white"
 ```
 
 **Response (JSON):**
@@ -147,25 +181,34 @@ curl -X POST http://localhost:8000/analyze \
     {
       "move_number": 11,
       "ply": 21,
-      "color": "black",
+      "color": "white",
       "player_move": "Nxe4",
       "best_move": "Nfd7",
       "eval_before_cp": 120,
       "eval_after_best_cp": 80,
       "eval_after_played_cp": -200,
       "centipawn_loss": 280,
-      "category": "blunder"
+      "category": "blunder",
+      "tactical_tags": ["hanging_piece"],
+      "missed_mate": false,
+      "note": null,
+      "notes": [],
+      "tactical_events": []
     }
   ],
+  "highlights": [],
+  "tactical_events": [],
+  "stored_game_id": 1,
+  "stored_game_public_id": "1b2c3d4e5f6a7890",
   "coaching_notes": null
 }
 ```
 
-`coaching_notes` is reserved for future LLM-generated coaching text.
+`coaching_notes` remains part of the analysis and stored-game response for compatibility. Interactive natural-language coaching is provided by the separate `/coach/chat` endpoints.
 
 ## Classification thresholds
 
-Centipawn loss compares the evaluation after the **played** move vs after the **engine best** move (same depth):
+Centipawn loss compares the evaluation after the **played** move with the evaluation after the **engine's best** move at the configured depth, from the selected player's perspective:
 
 | Category | Centipawn loss |
 |----------|----------------|
@@ -173,34 +216,36 @@ Centipawn loss compares the evaluation after the **played** move vs after the **
 | Mistake | 100–199 |
 | Blunder | 200+ |
 
-Moves below 50 cp loss are not listed in the MVP.
+Moves below 50 cp loss are not classified as errors. The analyzer can still surface validated tactical events and rare **spectacular** sacrificial moves separately. Forced-mate changes receive special handling so missed or allowed mates are not hidden by ordinary centipawn scoring.
 
 ## Data flow
 
-1. User selects a `.pgn` file in **UploadForm** (Next.js client component).
-2. **page.tsx** sets loading state and calls **lib/api.ts** → `POST {API_URL}/analyze` with `FormData`.
-3. FastAPI **analyze** route reads the upload asynchronously, then runs **analyze_pgn_file** in a thread pool (Stockfish is blocking).
-4. **pgn_parser** uses `python-chess` to read the first game and build a **GameSummary**.
-5. **stockfish_analyzer** replays the mainline, and for each half-move:
-   - Gets engine eval and best move before the move.
-   - Compares eval after best move vs after played move.
-   - Classifies centipawn loss into inaccuracy / mistake / blunder.
-6. JSON **AnalysisResponse** returns to the browser.
-7. **AnalysisResults** renders each issue with move number, SAN moves, eval change, and category badge.
+1. **AuthGate** signs the user in through Supabase and the frontend attaches the current access token to API requests.
+2. The user chooses White or Black, then pastes a PGN or selects a `.pgn` file in **UploadForm**.
+3. **lib/api.ts** sends the file and `player_color` to `POST /analyze`.
+4. FastAPI validates the token and upload, then runs the blocking Stockfish analysis in a worker thread.
+5. **pgn_parser** reads the first game, while **stockfish_analyzer** evaluates each move by the selected player and classifies errors, tactical events, and spectacular highlights.
+6. The backend saves the PGN and structured analysis in local SQLite or Supabase, scans per-game behavior signals, and returns the saved game's public ID.
+7. **AnalysisResults** renders the game summary, engine recommendations, evaluation changes, tactical explanations, and positive highlights.
+8. The saved archive powers **My Games**, aggregate **Profile** metrics, cached **Play Style** insights, motif drill-downs, and the context supplied to the Gemini coach.
 
-## Future: AI coaching
+## AI coaching
 
-The backend already exposes `coaching_notes` on `AnalysisResponse`. A later step can send `summary` + `issues` to an LLM to produce strengths, weaknesses, and plain-English advice without changing the frontend contract much.
+The floating coach chat uses Gemini and grounds replies in the signed-in user's saved games, aggregate profile, behavior model, and recent conversation history. The frontend uses the streaming endpoint by default. Set `GEMINI_API_KEY` in `backend/.env`; without it, coach requests fail with a configuration error while Stockfish analysis and the rest of the app continue to work.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---------|-----|
-| `Stockfish binary not found` | Set `STOCKFISH_PATH` in `backend/.env` to `which stockfish` |
-| CORS error in browser | Ensure `CORS_ORIGINS` includes `http://localhost:3000` |
-| Analysis very slow | Lower `STOCKFISH_DEPTH` (e.g. `12`) for faster MVP runs |
-| `No valid chess game` | Ensure the file is valid PGN with at least one complete game |
+| `Supabase auth is not configured` | Set the frontend `NEXT_PUBLIC_SUPABASE_*` variables and backend `SUPABASE_URL`/`SUPABASE_ANON_KEY`, then restart both servers |
+| `Authentication required` or `Invalid or expired session` | Sign in again and confirm the frontend and backend use the same Supabase project |
+| `Stockfish binary not found` or engine configuration error | Set `STOCKFISH_PATH` in `backend/.env` to the output of `which stockfish`; check `/health/stockfish` |
+| CORS error in browser | Add the exact frontend origin to `CORS_ORIGINS`; Next.js may use port 3001 if 3000 is occupied |
+| Analysis is very slow | Lower `STOCKFISH_DEPTH` (for example, `12`) to trade some accuracy for speed |
+| `No valid chess game` | Use a valid single-game PGN; uploads must be non-empty, end in `.pgn`, and be under 2 MB |
+| Coach chat is unavailable | Set a valid `GEMINI_API_KEY` and restart the backend |
+| Supabase database requests fail | Leave `SUPABASE_SERVICE_ROLE_KEY` blank to use SQLite, or ensure the required Supabase tables/migrations exist and the service-role key is server-side |
 
-## License
+<!-- ## License
 
-MIT (add a LICENSE file if you publish this repo).
+MIT (add a LICENSE file if you publish this repo). -->
