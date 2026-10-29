@@ -2,6 +2,10 @@
 
 AI-ready chess coaching MVP: upload a PGN, get Stockfish-backed feedback on inaccuracies, mistakes, and blunders.
 
+## SecondMove Link
+
+https://secondmove.pages.dev/
+
 ## Project structure
 
 ```
