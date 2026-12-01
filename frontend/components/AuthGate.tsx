@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/AuthProvider";
+import LandingPage from "@/components/LandingPage";
+import SecondMoveLogo from "@/components/SecondMoveLogo";
 
 type AuthMode = "signin" | "signup";
 
@@ -14,6 +16,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [showAuth, setShowAuth] = useState(false);
+  const wasSignedIn = useRef(false);
 
   useEffect(() => {
     const storedTheme = window.localStorage.getItem("secondmove:theme");
@@ -22,6 +26,24 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
     document.documentElement.classList.toggle("dark", shouldUseDark);
   }, []);
+
+  useEffect(() => {
+    if (user) {
+      wasSignedIn.current = true;
+    } else if (wasSignedIn.current) {
+      setShowAuth(false);
+      setMode("signin");
+      setMessage("");
+      wasSignedIn.current = false;
+    }
+  }, [user]);
+
+  function openAuth(nextMode: AuthMode) {
+    setMode(nextMode);
+    setMessage("");
+    setShowAuth(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -73,7 +95,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <main className="mx-auto flex min-h-screen max-w-3xl items-center bg-[var(--surface)] px-4 py-12 text-[var(--on-surface)] sm:px-6">
         <section className="premium-panel w-full rounded-2xl p-8 text-center">
           <p className="text-sm font-semibold uppercase tracking-wider text-[var(--primary)]">
-            Chess Coach
+            SecondMove
           </p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-[var(--on-surface)] sm:text-4xl">
             Learn from your games
@@ -90,12 +112,27 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
+  if (!showAuth) {
+    return <LandingPage onAuthenticate={openAuth} />;
+  }
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl items-center bg-[var(--surface)] px-4 py-12 text-[var(--on-surface)]">
-      <section className="premium-panel w-full rounded-2xl p-6">
-        <p className="text-sm font-medium uppercase tracking-wider text-[var(--primary)]">
-          Chess Coach
-        </p>
+    <main className="flex min-h-screen items-center justify-center bg-[var(--surface)] px-4 py-12 text-[var(--on-surface)]">
+      <section className="premium-panel w-full max-w-xl rounded-2xl p-6 sm:p-8">
+        <div className="flex items-center justify-between gap-4">
+          <button type="button" onClick={() => setShowAuth(false)} aria-label="Back to homepage">
+            <SecondMoveLogo compact />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAuth(false)}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--on-surface-variant)] transition hover:bg-[var(--surface-container)] hover:text-[var(--primary)]"
+            aria-label="Back to homepage"
+            title="Back to homepage"
+          >
+            <span className="material-symbols-outlined">close</span>
+          </button>
+        </div>
         <h1 className="mt-2 text-2xl font-bold text-[var(--on-surface)]">
           {mode === "signin" ? "Sign in to continue" : "Create your account"}
         </h1>

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/AuthProvider";
 import CoachChat from "@/components/CoachChat";
+import SecondMoveLogo from "@/components/SecondMoveLogo";
 import { displayNameForUser, googleAvatarUrlForUser } from "@/lib/userProfile";
 
 const navItems = [
@@ -52,14 +53,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
       {user && (
         <aside className="fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col gap-2 border-r border-[var(--outline-variant)] bg-[var(--surface-container-low)] p-4 md:flex">
           <Link href="/" className="mb-4 flex items-center gap-3 px-3 py-6">
-            <span className="material-symbols-outlined flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--on-primary)]">
-              chess
-            </span>
-            <span>
-              <span className="block font-display text-2xl font-bold text-[var(--primary)]">
-                SecondMove
-              </span>
-            </span>
+            <SecondMoveLogo />
           </Link>
 
           <Link
@@ -112,10 +106,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
         {user && (
           <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[var(--outline-variant)] bg-[var(--surface)]/95 px-4 shadow-[0_4px_20px_rgba(45,90,39,0.05)] backdrop-blur sm:px-6 lg:px-12">
             <Link href="/" className="flex items-center gap-2 md:hidden">
-              <span className="material-symbols-outlined text-[var(--primary)]">chess</span>
-              <span className="font-display text-xl font-bold text-[var(--primary)]">
-                SecondMove
-              </span>
+              <SecondMoveLogo compact />
             </Link>
 
             <div className="hidden md:block" />
